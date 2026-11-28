@@ -10,19 +10,23 @@ const __dir = dirname(__filename);
 describe("EVENT_NAMES cross-end alignment", () => {
   it("should have matching event name strings in Rust backend files", () => {
     const danmuRs = readFileSync(
-      resolve(__dir, "../../src-tauri/src/danmu.rs"),
+      resolve(__dir, "../../crates/openblive-danmu/src/lib.rs"),
       "utf-8",
     );
     const systemRs = readFileSync(
-      resolve(__dir, "../../src-tauri/src/commands/system.rs"),
+      resolve(__dir, "../../crates/openblive-service/src/system.rs"),
       "utf-8",
     );
     const stateEventRs = readFileSync(
-      resolve(__dir, "../../src-tauri/src/state_event.rs"),
+      resolve(__dir, "../../crates/openblive-service/src/state_event.rs"),
+      "utf-8",
+    );
+    const windowRs = readFileSync(
+      resolve(__dir, "../../src-tauri/src/window.rs"),
       "utf-8",
     );
 
-    const rustSourceCombined = `${danmuRs}\n${systemRs}\n${stateEventRs}`;
+    const rustSourceCombined = `${danmuRs}\n${systemRs}\n${stateEventRs}\n${windowRs}`;
 
     for (const [key, eventName] of Object.entries(EVENT_NAMES)) {
       expect(

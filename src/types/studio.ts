@@ -8,11 +8,13 @@ export type Resp<T> = {
 /**
  * Event names emitted from Rust backend to TypeScript frontend over Tauri IPC.
  * Corresponding Rust definitions:
- * - DANMU_MESSAGE: `src-tauri/src/danmu.rs`
- * - DANMU_AVATAR_RESOLVED: `src-tauri/src/danmu.rs`
- * - APP_LOG: `src-tauri/src/commands/system.rs`
- * - STUDIO_STATE: `src-tauri/src/state_event.rs`
- * - DANMU_OVERLAY_SETTINGS: `src-tauri/src/commands/system.rs`
+ * - DANMU_MESSAGE: `crates/openblive-danmu/src/lib.rs`
+ * - DANMU_MESSAGE_BATCH: `crates/openblive-danmu/src/lib.rs`
+ * - DANMU_AVATAR_RESOLVED: `crates/openblive-danmu/src/lib.rs`
+ * - APP_LOG: `crates/openblive-service/src/system.rs`
+ * - STUDIO_STATE: `crates/openblive-service/src/state_event.rs`
+ * - TTS_PLAYBACK: `crates/openblive-service/src/state_event.rs`
+ * - DANMU_OVERLAY_SETTINGS: `src-tauri/src/window.rs`
  */
 export const EVENT_NAMES = {
   DANMU_MESSAGE: "danmu-message",

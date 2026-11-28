@@ -1,8 +1,8 @@
 /**
  * TTS defaults shared between the frontend UI and the Rust backend.
  * Keep in sync with:
- * - `src-tauri/src/constants.rs` -> `DEFAULT_TTS_VOICE`
- * - `src-tauri/src/models.rs`    -> `default_tts_*()`
+ * - `crates/openblive-core/src/constants.rs` -> `DEFAULT_TTS_VOICE`
+ * - `crates/openblive-core/src/models.rs`    -> `default_tts_*()`
  */
 export const DEFAULT_TTS_VOICE = "zh-CN-XiaoxiaoNeural";
 export const DEFAULT_TTS_RATE = "+0%";
