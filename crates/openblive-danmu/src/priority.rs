@@ -1,6 +1,6 @@
 use serde_json::Value;
-use crate::models::PersistConfig;
-use crate::tts::TtsPriority;
+use openblive_core::models::PersistConfig;
+use openblive_tts::TtsPriority;
 
 pub fn resolve_tts_priority(config: &PersistConfig, message: &Value) -> TtsPriority {
     if !config.tts_priority_queue_enabled {

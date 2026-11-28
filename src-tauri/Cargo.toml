@@ -16,6 +16,9 @@ tauri-build = { version = "2", features = [] }
 openblive-core.workspace = true
 openblive-bili.workspace = true
 openblive-tts.workspace = true
+openblive-danmu.workspace = true
+
+log.workspace = true
 
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-opener = "2"
@@ -33,9 +36,6 @@ url.workspace = true
 chrono.workspace = true
 tokio-tungstenite.workspace = true
 futures-util.workspace = true
-flate2.workspace = true
-brotli.workspace = true
-bytes.workspace = true
 image.workspace = true
 serde_urlencoded.workspace = true
 base64.workspace = true
@@ -45,7 +45,6 @@ sha2.workspace = true
 hex.workspace = true
 urlencoding.workspace = true
 qrcode-generator.workspace = true
-prost.workspace = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-positioner = "2"

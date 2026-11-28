@@ -1,9 +1,9 @@
 use super::{ParseContext, ParseResult};
-use crate::danmu::helpers::{
+use crate::helpers::{
     dec_color_to_hex, normalize_asset_url, normalize_hex_color, parse_i64, parse_string, parse_u64,
 };
-use crate::danmu::interact_word::{decode_interact_word_v2_payload, resolve_interact_meta};
-use crate::danmu::parser_helpers::parse_dm_interaction_detail;
+use crate::interact_word::{decode_interact_word_v2_payload, resolve_interact_meta};
+use crate::parser_helpers::parse_dm_interaction_detail;
 use serde_json::{json, Value};
 
 pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResult> {

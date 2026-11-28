@@ -1,5 +1,5 @@
 use super::{ParseContext, ParseResult};
-use crate::danmu::helpers::{parse_i64, parse_string};
+use crate::helpers::{parse_i64, parse_string};
 use serde_json::{json, Value};
 
 pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResult> {

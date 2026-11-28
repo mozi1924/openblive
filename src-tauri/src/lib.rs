@@ -4,7 +4,7 @@ pub use openblive_core::{
 };
 
 mod commands;
-mod danmu;
+mod host;
 mod runtime_log;
 mod state;
 mod state_event;
@@ -65,8 +65,8 @@ pub fn run() {
 
     let app_state = AppState {
         client,
-        runtime: Mutex::new(runtime),
-        auth_refresh_lock: Mutex::new(()),
+        runtime: std::sync::Arc::new(Mutex::new(runtime)),
+        auth_refresh_lock: std::sync::Arc::new(Mutex::new(())),
         config_path: path,
         master_key,
     };

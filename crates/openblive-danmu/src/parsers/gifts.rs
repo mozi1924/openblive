@@ -1,5 +1,5 @@
 use super::{ParseContext, ParseResult};
-use crate::danmu::helpers::{normalize_asset_url, normalize_hex_color};
+use crate::helpers::{normalize_asset_url, normalize_hex_color};
 use serde_json::{json, Value};
 
 pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResult> {

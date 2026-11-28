@@ -1,5 +1,5 @@
 use super::{ParseContext, ParseResult};
-use crate::danmu::helpers::{
+use crate::helpers::{
     normalize_asset_url, normalize_hex_color, parse_i64, parse_string, parse_u64,
 };
 use serde_json::{json, Value};

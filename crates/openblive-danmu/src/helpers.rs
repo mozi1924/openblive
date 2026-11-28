@@ -21,7 +21,7 @@ pub fn dec_color_to_hex(value: i64) -> Option<String> {
     Some(format!("#{:06X}", value as u32 & 0x00FF_FFFF))
 }
 
-pub use crate::url::normalize_asset_url;
+pub use openblive_core::url::normalize_asset_url;
 
 pub fn parse_i64(value: &Value) -> Option<i64> {
     value

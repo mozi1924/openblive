@@ -4,6 +4,7 @@ members = [
     "crates/openblive-core",
     "crates/openblive-bili",
     "crates/openblive-tts",
+    "crates/openblive-danmu",
     "src-tauri",
 ]
 
@@ -16,6 +17,7 @@ authors = ["mozi1924"]
 openblive-core = { path = "crates/openblive-core" }
 openblive-bili = { path = "crates/openblive-bili" }
 openblive-tts = { path = "crates/openblive-tts" }
+openblive-danmu = { path = "crates/openblive-danmu" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }

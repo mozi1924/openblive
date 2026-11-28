@@ -1,21 +1,21 @@
 #[macro_export]
 macro_rules! runtime_info {
     ($($arg:tt)*) => {
-        tauri_plugin_log::log::info!($($arg)*);
+        log::info!($($arg)*);
     };
 }
 
 #[macro_export]
 macro_rules! runtime_warn {
     ($($arg:tt)*) => {
-        tauri_plugin_log::log::warn!($($arg)*);
+        log::warn!($($arg)*);
     };
 }
 
 #[macro_export]
 macro_rules! runtime_error {
     ($($arg:tt)*) => {
-        tauri_plugin_log::log::error!($($arg)*);
+        log::error!($($arg)*);
     };
 }
 

@@ -2,6 +2,7 @@ use crate::client::BiliClient;
 use crate::models::{PersistConfig, SessionState};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio::sync::{broadcast, oneshot, Mutex};
 use tokio::task::JoinHandle;
 
@@ -24,10 +25,11 @@ pub struct RuntimeState {
     pub last_online_rank: Option<serde_json::Value>,
 }
 
+#[derive(Clone)]
 pub struct AppState {
     pub client: BiliClient,
-    pub runtime: Mutex<RuntimeState>,
-    pub auth_refresh_lock: Mutex<()>,
+    pub runtime: Arc<Mutex<RuntimeState>>,
+    pub auth_refresh_lock: Arc<Mutex<()>>,
     pub config_path: PathBuf,
     pub master_key: [u8; 32],
 }

@@ -3689,23 +3689,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "openblive-studio"
+name = "openblive-danmu"
 version = "0.2.1"
 dependencies = [
- "anyhow",
- "axum",
  "base64 0.22.1",
  "brotli 6.0.0",
  "bytes",
  "chrono",
  "flate2",
  "futures-util",
- "hex",
- "image",
+ "log",
  "openblive-bili",
  "openblive-core",
  "openblive-tts",
  "prost",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.23.1",
+]
+
+[[package]]
+name = "openblive-studio"
+version = "0.2.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures-util",
+ "hex",
+ "image",
+ "log",
+ "openblive-bili",
+ "openblive-core",
+ "openblive-danmu",
+ "openblive-tts",
  "qrcode-generator",
  "rand 0.8.8",
  "reqwest 0.12.28",

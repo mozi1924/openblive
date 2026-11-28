@@ -1,5 +1,5 @@
 use super::{ParseContext, ParseResult};
-use crate::danmu::helpers::{normalize_asset_url, parse_u64};
+use crate::helpers::{normalize_asset_url, parse_u64};
 use serde_json::{json, Value};
 
 pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResult> {
@@ -72,7 +72,7 @@ pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResu
 #[cfg(test)]
 mod tests {
     use super::parse;
-    use crate::danmu::parsers::ParseContext;
+    use crate::parsers::ParseContext;
     use serde_json::json;
 
     #[test]

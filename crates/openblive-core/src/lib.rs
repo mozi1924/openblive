@@ -2,6 +2,7 @@ pub mod config;
 pub mod constants;
 pub mod crypto;
 pub mod endpoints;
+pub mod host;
 pub mod i18n;
 pub mod live_status;
 pub mod models;
