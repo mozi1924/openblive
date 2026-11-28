@@ -150,8 +150,3 @@ pub fn tr(locale_setting: &str, key: &str) -> String {
 pub fn tr_config(config: &PersistConfig, key: &str) -> String {
     tr(&config.locale, key)
 }
-
-#[allow(dead_code)]
-pub fn effective_locale(config: &PersistConfig) -> &'static str {
-    resolve_locale(&config.locale)
-}

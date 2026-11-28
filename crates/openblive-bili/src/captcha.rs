@@ -201,30 +201,6 @@ pub fn obfuscate_token(token: &str, mask_byte: Option<u8>, salt8: Option<[u8; 8]
     base64::engine::general_purpose::STANDARD.encode(&raw)
 }
 
-#[allow(dead_code)]
-pub fn encrypt_content(encrypted_token: &str, salt: &str, params: &serde_json::Value) -> Result<String, String> {
-    use aes::Aes128;
-    use base64::Engine;
-    use cbc::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
-
-    let plaintext_str = serde_json::to_string(params).map_err(|e| e.to_string())?;
-    let plaintext = plaintext_str.as_bytes();
-
-    let aes_key = murmur3_to_bytes(encrypted_token);
-    let iv = murmur3_to_bytes(salt);
-
-    type Aes128CbcEnc = cbc::Encryptor<Aes128>;
-    
-    let mut buf = vec![0u8; plaintext.len() + 16];
-    buf[..plaintext.len()].copy_from_slice(plaintext);
-    
-    let ct = Aes128CbcEnc::new(&aes_key.into(), &iv.into())
-        .encrypt_padded_mut::<Pkcs7>(&mut buf, plaintext.len())
-        .map_err(|e| e.to_string())?;
-        
-    Ok(base64::engine::general_purpose::STANDARD.encode(ct))
-}
-
 pub fn gen_dm_track() -> String {
     let (wh_a, wh_b, wh_c) = gen_wh(500, 420);
     let (of_a, of_b, of_c) = gen_of(0, 0);

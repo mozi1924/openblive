@@ -1,11 +1,10 @@
 use crate::client::BiliClient;
-use crate::endpoints;
-use crate::models::UserRecord;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
+use openblive_core::endpoints;
+use openblive_core::models::UserRecord;
+use openblive_core::url::normalize_https_url as normalize_cover_url;
 use std::path::{Path, PathBuf};
-
-use crate::url::normalize_https_url as normalize_cover_url;
 
 fn cover_dir(config_path: &Path) -> PathBuf {
     config_path

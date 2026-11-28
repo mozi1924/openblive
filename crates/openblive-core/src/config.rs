@@ -275,7 +275,7 @@ fn load_legacy_config(path: &Path, key: &[u8; 32]) -> Option<PersistConfig> {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_cookie.is_empty() {
-                    crate::runtime_warn!(
+                    log::warn!(
                         "[auth][config] legacy decrypt cookie failed uid={uid}: {error}"
                     );
                     credential_corrupted = true;
@@ -287,7 +287,7 @@ fn load_legacy_config(path: &Path, key: &[u8; 32]) -> Option<PersistConfig> {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_refresh_token.is_empty() {
-                    crate::runtime_log!(
+                    log::info!(
                         "[auth][config] legacy decrypt refresh_token failed uid={uid}: {error}"
                     );
                     credential_corrupted = true;
@@ -299,7 +299,7 @@ fn load_legacy_config(path: &Path, key: &[u8; 32]) -> Option<PersistConfig> {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_csrf.is_empty() {
-                    crate::runtime_warn!(
+                    log::warn!(
                         "[auth][config] legacy decrypt csrf failed uid={uid}: {error}"
                     );
                     credential_corrupted = true;
@@ -345,7 +345,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
             match decrypt_text(&app_file.obs_ws_password_enc, key) {
                 Ok(value) => value,
                 Err(error) => {
-                    crate::runtime_warn!("[auth][config] decrypt obs_ws_password failed: {error}");
+                    log::warn!("[auth][config] decrypt obs_ws_password failed: {error}");
                     String::new()
                 }
             }
@@ -464,7 +464,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_cookie.is_empty() {
-                    crate::runtime_warn!("[auth][config] decrypt cookie failed uid={uid}: {error}");
+                    log::warn!("[auth][config] decrypt cookie failed uid={uid}: {error}");
                     credential_corrupted = true;
                 }
                 String::new()
@@ -474,7 +474,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_refresh_token.is_empty() {
-                    crate::runtime_warn!(
+                    log::warn!(
                         "[auth][config] decrypt refresh_token failed uid={uid}: {error}"
                     );
                     credential_corrupted = true;
@@ -486,7 +486,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
             Ok(value) => value,
             Err(error) => {
                 if !user.enc_csrf.is_empty() {
-                    crate::runtime_warn!("[auth][config] decrypt csrf failed uid={uid}: {error}");
+                    log::warn!("[auth][config] decrypt csrf failed uid={uid}: {error}");
                     credential_corrupted = true;
                 }
                 String::new()
@@ -515,7 +515,7 @@ pub fn save_config(path: &Path, cfg: &PersistConfig, key: &[u8; 32]) {
         match encrypt_text(&cfg.obs_ws_password, key) {
             Ok(enc) => enc,
             Err(error) => {
-                crate::runtime_warn!("[auth][config] encrypt obs_ws_password failed: {error}");
+                log::warn!("[auth][config] encrypt obs_ws_password failed: {error}");
                 String::new()
             }
         }

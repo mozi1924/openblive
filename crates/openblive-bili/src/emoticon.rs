@@ -1,7 +1,7 @@
 use crate::client::BiliClient;
-use crate::endpoints;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
+use openblive_core::endpoints;
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -26,9 +26,9 @@ pub struct LiveEmoticonPackage {
     pub emoticons: Vec<LiveEmoticonResource>,
 }
 
-pub(crate) use crate::url::normalize_https_url as normalize_image_url;
+pub use openblive_core::url::normalize_https_url as normalize_image_url;
 
-pub(crate) fn normalize_emoticon_text(text: &str) -> String {
+pub fn normalize_emoticon_text(text: &str) -> String {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         String::new()
@@ -57,7 +57,7 @@ fn sanitize_cache_key(key: &str) -> String {
     }
 }
 
-pub(crate) fn build_emoticon_cache_key(
+pub fn build_emoticon_cache_key(
     emoticon_unique: &str,
     emoticon_id: u64,
     image_url: &str,
@@ -112,14 +112,14 @@ fn load_cached_emoticon_data_url(config_path: &Path, cache_key: &str) -> Option<
     Some(format!("data:{mime};base64,{encoded}"))
 }
 
-pub(crate) fn resolve_cached_emoticon_data_url(
+pub fn resolve_cached_emoticon_data_url(
     config_path: &Path,
     cache_key: &str,
 ) -> Option<String> {
     load_cached_emoticon_data_url(config_path, cache_key)
 }
 
-pub(crate) async fn refresh_emoticon_cache(
+pub async fn refresh_emoticon_cache(
     client: &BiliClient,
     config_path: &Path,
     cache_key: &str,

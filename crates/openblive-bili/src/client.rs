@@ -1,4 +1,4 @@
-use crate::endpoints;
+use openblive_core::endpoints;
 use anyhow::Result;
 use reqwest::cookie::{CookieStore, Jar};
 use reqwest::header::{COOKIE, ORIGIN, REFERER, USER_AGENT};

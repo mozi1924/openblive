@@ -1,7 +1,7 @@
 use crate::client::{parse_cookie_value, upsert_cookie_value, BiliClient};
-use crate::endpoints;
 use anyhow::{anyhow, Result};
 use hmac::{Hmac, Mac};
+use openblive_core::endpoints;
 use serde_json::json;
 use sha2::Sha256;
 use std::collections::BTreeMap;
@@ -85,7 +85,7 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
                 }
             }
             Err(err) => {
-                crate::runtime_warn!("[auth][device] fetch_buvid_spi failed: {err}");
+                log::warn!("[auth][device] fetch_buvid_spi failed: {err}");
             }
         }
     }
@@ -105,7 +105,7 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
                 updated = true;
             }
             Err(err) => {
-                crate::runtime_warn!("[auth][device] fetch_bili_ticket failed: {err}");
+                log::warn!("[auth][device] fetch_bili_ticket failed: {err}");
             }
         }
     }

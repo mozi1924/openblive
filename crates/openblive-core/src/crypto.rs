@@ -73,7 +73,7 @@ pub fn get_or_create_master_key() -> Result<[u8; 32]> {
     let file_key = read_master_key_from_file();
 
     if let Some(key) = file_key {
-        crate::runtime_log!("[auth][key] master key source=local_file");
+        log::info!("[auth][key] master key source=local_file");
         ensure_master_key_file(&key);
         return Ok(key);
     }
@@ -81,7 +81,7 @@ pub fn get_or_create_master_key() -> Result<[u8; 32]> {
     let mut key = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut key);
     ensure_master_key_file(&key);
-    crate::runtime_log!("[auth][key] master key source=new_generated_local_file");
+    log::info!("[auth][key] master key source=new_generated_local_file");
     Ok(key)
 }
 

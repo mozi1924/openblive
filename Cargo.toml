@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/openblive-core",
+    "crates/openblive-bili",
+    "crates/openblive-tts",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.2.1"
+edition = "2021"
+authors = ["mozi1924"]
+
+[workspace.dependencies]
+openblive-core = { path = "crates/openblive-core" }
+openblive-bili = { path = "crates/openblive-bili" }
+openblive-tts = { path = "crates/openblive-tts" }
+
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+brotli = "6"
+bytes = "1"
+chrono = "0.4"
+dirs = "6"
+edge-tts-rust = "0.1.7"
+flate2 = "1"
+futures-util = "0.3"
+hex = "0.4"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+log = "0.4"
+md5 = "0.8.0"
+prost = "0.13"
+qrcode-generator = "5"
+rand = "0.8"
+reqwest = { version = "0.12", features = ["json", "cookies", "multipart", "rustls-tls", "rustls-tls-native-roots", "rustls-tls-webpki-roots", "gzip", "deflate", "brotli"] }
+rodio = "0.20"
+rsa = { version = "0.9", features = ["pem"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "net"] }
+tokio-tungstenite = { version = "0.23", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+urlencoding = "2.1.3"
+aes-gcm = "0.10"

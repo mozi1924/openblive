@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 use super::types::{TtsPriority, TtsSpeechTask};
-use crate::models::PersistConfig;
+use openblive_core::models::PersistConfig;
 
 static NEXT_TASK_ID: AtomicU64 = AtomicU64::new(1);
 static QUEUE_MANAGER: OnceLock<TtsQueueManager> = OnceLock::new();
@@ -60,7 +60,7 @@ impl TtsQueueManager {
         };
 
         if rate > threshold || pending_count >= 10 {
-            crate::runtime_log!(
+            log::info!(
                 "[tts] High message frequency detected ({:.1} msg/s, queue: {}). Auto-shedding normal priority speech.",
                 rate,
                 pending_count

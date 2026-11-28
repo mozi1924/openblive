@@ -1,0 +1,15 @@
+[package]
+name = "openblive-tts"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+openblive-core.workspace = true
+
+anyhow.workspace = true
+edge-tts-rust.workspace = true
+log.workspace = true
+rodio.workspace = true
+serde.workspace = true
+tokio.workspace = true
