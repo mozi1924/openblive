@@ -1,10 +1,9 @@
 use std::net::SocketAddr;
-
 use tokio::net::lookup_host;
 
-use super::constants::WS_SERVER_DEFAULT_LISTEN_ADDR;
+use crate::constants::WS_SERVER_DEFAULT_LISTEN_ADDR;
 
-pub(in crate::ws_server) fn normalize_listen_addr(raw: &str) -> String {
+pub fn normalize_listen_addr(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return WS_SERVER_DEFAULT_LISTEN_ADDR.to_string();
@@ -18,9 +17,7 @@ pub(in crate::ws_server) fn normalize_listen_addr(raw: &str) -> String {
         .to_string()
 }
 
-pub(in crate::ws_server) async fn resolve_bind_addr(
-    listen_addr: &str,
-) -> Result<SocketAddr, String> {
+pub async fn resolve_bind_addr(listen_addr: &str) -> Result<SocketAddr, String> {
     if let Ok(addr) = listen_addr.parse::<SocketAddr>() {
         return Ok(addr);
     }

@@ -2,11 +2,10 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
 
-use super::constants::OVERLAY_FALLBACK_INDEX;
+use crate::constants::OVERLAY_FALLBACK_INDEX;
 
-pub(in crate::ws_server) fn sanitize_overlay_subpath(path: &str) -> String {
+pub(crate) fn sanitize_overlay_subpath(path: &str) -> String {
     let clean = path.trim().trim_start_matches('/').replace('\\', "/");
     clean
         .split('/')
@@ -15,7 +14,7 @@ pub(in crate::ws_server) fn sanitize_overlay_subpath(path: &str) -> String {
         .join("/")
 }
 
-fn overlay_roots(app: &AppHandle) -> Vec<PathBuf> {
+fn overlay_roots(resource_dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     let mut push_unique = |path: PathBuf| {
         if !roots.contains(&path) {
@@ -23,7 +22,7 @@ fn overlay_roots(app: &AppHandle) -> Vec<PathBuf> {
         }
     };
 
-    if let Ok(resource_dir) = app.path().resource_dir() {
+    for resource_dir in resource_dirs {
         push_unique(resource_dir.clone());
         push_unique(resource_dir.join("dist"));
         push_unique(resource_dir.join("overlay-compat").join("dist"));
@@ -48,12 +47,13 @@ fn overlay_roots(app: &AppHandle) -> Vec<PathBuf> {
     roots
 }
 
-pub(in crate::ws_server) async fn serve_overlay_path(
-    app: &AppHandle,
+pub(crate) async fn serve_overlay_path(
+    resource_dirs: &[PathBuf],
     rel_path: &Path,
     spa_fallback: bool,
 ) -> Response {
-    for root in overlay_roots(app) {
+    let roots = overlay_roots(resource_dirs);
+    for root in &roots {
         let target = root.join(rel_path);
         if let Ok(bytes) = tokio::fs::read(&target).await {
             let mut response = (StatusCode::OK, bytes).into_response();
@@ -66,7 +66,7 @@ pub(in crate::ws_server) async fn serve_overlay_path(
     }
 
     if spa_fallback {
-        for root in overlay_roots(app) {
+        for root in &roots {
             let fallback = root.join(OVERLAY_FALLBACK_INDEX);
             if let Ok(bytes) = tokio::fs::read(&fallback).await {
                 let mut response = (StatusCode::OK, bytes).into_response();

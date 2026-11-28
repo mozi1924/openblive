@@ -2,18 +2,13 @@ use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tauri::Manager;
 use tokio::sync::mpsc;
 
-use super::constants::{RAW_DANMU_MAX_BUFFER, RAW_EVENT_DANMU};
-use super::types::{RawActionFrame, WsServerRuntimeState};
-use super::utils::now_unix_secs;
-use crate::state::AppState;
+use crate::constants::{RAW_DANMU_MAX_BUFFER, RAW_EVENT_DANMU};
+use crate::types::{RawActionFrame, WsServerRuntimeState};
+use crate::utils::now_unix_secs;
 
-pub(in crate::ws_server) async fn raw_ws_session(
-    socket: WebSocket,
-    state: Arc<WsServerRuntimeState>,
-) {
+pub(crate) async fn raw_ws_session(socket: WebSocket, state: Arc<WsServerRuntimeState>) {
     let (mut ws_sender, mut ws_receiver) = socket.split();
 
     let (out_tx, mut out_rx) = mpsc::channel::<Message>(RAW_DANMU_MAX_BUFFER);
@@ -57,7 +52,7 @@ pub(in crate::ws_server) async fn raw_ws_session(
         "at": now_unix_secs(),
     });
     let _ = out_tx.send(Message::Text(ready.to_string().into())).await;
-    let recent_messages = fetch_recent_danmu_messages_for_ws(&state.app).await;
+    let recent_messages = state.backend.fetch_recent_danmu().await;
     if !recent_messages.is_empty() {
         let frame = json!({
             "event": "danmu.recent",
@@ -100,7 +95,10 @@ pub(in crate::ws_server) async fn raw_ws_session(
         };
 
         let request_id = parsed.id.clone().unwrap_or(Value::Null);
-        let result = run_action(&state, parsed.action.as_str(), parsed.params).await;
+        let result = state
+            .backend
+            .dispatch_action(parsed.action.as_str(), parsed.params)
+            .await;
         let response = match result {
             Ok(result) => json!({
                 "id": request_id,
@@ -128,30 +126,4 @@ pub(in crate::ws_server) async fn raw_ws_session(
 
     event_pump.abort();
     writer.abort();
-}
-
-async fn run_action(
-    state: &WsServerRuntimeState,
-    action: &str,
-    params: Value,
-) -> Result<Value, String> {
-    super::action::dispatch_action(&state.app, action, params).await
-}
-
-pub(in crate::ws_server) async fn fetch_recent_danmu_messages_for_ws(
-    app: &tauri::AppHandle,
-) -> Vec<Value> {
-    let app_state = app.state::<AppState>();
-    match crate::commands::get_recent_danmu_for_ws(&app_state).await {
-        Ok(payload) => payload
-            .get("data")
-            .and_then(|value| value.get("messages"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default(),
-        Err(error) => {
-            crate::runtime_warn!("[ws-server] fetch recent danmu failed: {error}");
-            Vec::new()
-        }
-    }
 }

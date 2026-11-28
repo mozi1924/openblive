@@ -1,34 +1,19 @@
+use openblive_bili::emoticon::parse_live_emoticon_packages;
+use openblive_core::endpoints;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use tauri::{AppHandle, Manager};
 
-use crate::emoticon::parse_live_emoticon_packages;
-use crate::endpoints;
-use crate::state::AppState;
+use crate::types::WsServerRuntimeState;
 
-pub(in crate::ws_server) async fn fetch_text_emoticon_mappings(app: &AppHandle) -> Vec<Value> {
-    let app_state = app.state::<AppState>();
-    let (room_id, cookie) = {
-        let runtime = app_state.runtime.lock().await;
-        let Some(uid) = runtime.config.current_uid.clone() else {
-            return Vec::new();
-        };
-        let Some(user) = runtime.config.users.get(&uid) else {
-            return Vec::new();
-        };
-
-        let room_id = if user.room_id.trim().is_empty() {
-            runtime.session.room_id.clone()
-        } else {
-            user.room_id.clone()
-        };
-        if room_id.trim().is_empty() || user.cookie.trim().is_empty() {
-            return Vec::new();
-        }
-        (room_id, user.cookie.clone())
+pub(crate) async fn fetch_text_emoticon_mappings(state: &WsServerRuntimeState) -> Vec<Value> {
+    let Some((room_id, cookie)) = state.backend.current_room_and_cookie().await else {
+        return Vec::new();
     };
+    if room_id.trim().is_empty() || cookie.trim().is_empty() {
+        return Vec::new();
+    }
 
-    let value = match app_state
+    let value = match state
         .client
         .get_json_with_cookie(
             &endpoints::live_api("/xlive/web-ucenter/v2/emoticon/GetEmoticons"),
@@ -46,7 +31,7 @@ pub(in crate::ws_server) async fn fetch_text_emoticon_mappings(app: &AppHandle) 
     }
 
     let packages =
-        parse_live_emoticon_packages(&app_state.client, &app_state.config_path, &value).await;
+        parse_live_emoticon_packages(&state.client, &state.config_path, &value).await;
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for package in packages {

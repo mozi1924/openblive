@@ -3715,7 +3715,6 @@ name = "openblive-studio"
 version = "0.2.1"
 dependencies = [
  "anyhow",
- "axum",
  "base64 0.22.1",
  "chrono",
  "futures-util",
@@ -3726,6 +3725,7 @@ dependencies = [
  "openblive-core",
  "openblive-danmu",
  "openblive-tts",
+ "openblive-ws-server",
  "qrcode-generator",
  "rand 0.8.8",
  "reqwest 0.12.28",
@@ -3760,6 +3760,21 @@ dependencies = [
  "rodio",
  "serde",
  "tokio",
+]
+
+[[package]]
+name = "openblive-ws-server"
+version = "0.2.1"
+dependencies = [
+ "axum",
+ "futures-util",
+ "log",
+ "openblive-bili",
+ "openblive-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "urlencoding",
 ]
 
 [[package]]

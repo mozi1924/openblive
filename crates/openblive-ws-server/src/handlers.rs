@@ -3,19 +3,21 @@ use axum::extract::{ConnectInfo, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use openblive_bili::avatar;
 use serde_json::json;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
-use super::auth::is_authorized;
-use super::compat::compat_ws_session;
-use super::emoticon::fetch_text_emoticon_mappings;
-use super::overlay::{sanitize_overlay_subpath, serve_overlay_path};
-use super::raw::raw_ws_session;
-use super::types::{TokenQuery, WsServerRuntimeState};
+use crate::auth::is_authorized;
+use crate::compat::compat_ws_session;
+use crate::constants::COMPAT_DEFAULT_AVATAR_URL;
+use crate::emoticon::fetch_text_emoticon_mappings;
+use crate::overlay::{sanitize_overlay_subpath, serve_overlay_path};
+use crate::raw::raw_ws_session;
+use crate::types::{TokenQuery, WsServerRuntimeState};
 
-pub(in crate::ws_server) async fn overlay_index_handler(
+pub(crate) async fn overlay_index_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
@@ -25,10 +27,10 @@ pub(in crate::ws_server) async fn overlay_index_handler(
         return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
     }
 
-    serve_overlay_path(&state.app, Path::new("overlay/index.html"), true).await
+    serve_overlay_path(&state.resource_dirs, Path::new("overlay/index.html"), true).await
 }
 
-pub(in crate::ws_server) async fn overlay_asset_handler(
+pub(crate) async fn overlay_asset_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
@@ -41,18 +43,19 @@ pub(in crate::ws_server) async fn overlay_asset_handler(
 
     let clean = sanitize_overlay_subpath(path.as_str());
     if clean.is_empty() {
-        return serve_overlay_path(&state.app, Path::new("overlay/index.html"), true).await;
+        return serve_overlay_path(&state.resource_dirs, Path::new("overlay/index.html"), true)
+            .await;
     }
     let wants_spa_fallback = Path::new(&clean).extension().is_none();
     serve_overlay_path(
-        &state.app,
+        &state.resource_dirs,
         Path::new("overlay").join(clean).as_path(),
         wants_spa_fallback,
     )
     .await
 }
 
-pub(in crate::ws_server) async fn chat_ws_handler(
+pub(crate) async fn chat_ws_handler(
     ws: WebSocketUpgrade,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
@@ -67,7 +70,7 @@ pub(in crate::ws_server) async fn chat_ws_handler(
         .into_response()
 }
 
-pub(in crate::ws_server) async fn text_emoticon_mappings_handler(
+pub(crate) async fn text_emoticon_mappings_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
@@ -77,7 +80,7 @@ pub(in crate::ws_server) async fn text_emoticon_mappings_handler(
         return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
     }
 
-    let mappings = fetch_text_emoticon_mappings(&state.app).await;
+    let mappings = fetch_text_emoticon_mappings(&state).await;
     let mut response = Json(json!({ "textEmoticons": mappings })).into_response();
     response.headers_mut().insert(
         "cache-control",
@@ -87,7 +90,7 @@ pub(in crate::ws_server) async fn text_emoticon_mappings_handler(
 }
 
 #[derive(serde::Deserialize, Default)]
-pub(in crate::ws_server) struct AvatarUrlQuery {
+pub(crate) struct AvatarUrlQuery {
     pub token: Option<String>,
     pub uid: Option<String>,
     #[allow(dead_code)]
@@ -95,25 +98,21 @@ pub(in crate::ws_server) struct AvatarUrlQuery {
     pub face: Option<String>,
 }
 
-pub(in crate::ws_server) async fn avatar_url_handler(
+pub(crate) async fn avatar_url_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<AvatarUrlQuery>,
     State(state): State<Arc<WsServerRuntimeState>>,
 ) -> Response {
-    use tauri::Manager;
-    use crate::state::AppState;
-
     if !is_authorized(&headers, query.token.as_deref(), addr, &state) {
         return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
     }
 
-    let app_state = state.app.state::<AppState>();
     let uid = query.uid.as_deref().unwrap_or("").trim();
     let face = query.face.as_deref().unwrap_or("").trim();
 
     if !uid.is_empty() {
-        if let Some(cached) = crate::avatar::load_cached_face_data_url(&app_state.config_path, uid) {
+        if let Some(cached) = avatar::load_cached_face_data_url(&state.config_path, uid) {
             let mut resp = Json(json!({ "avatarUrl": cached })).into_response();
             resp.headers_mut().insert(
                 "cache-control",
@@ -125,9 +124,9 @@ pub(in crate::ws_server) async fn avatar_url_handler(
 
     let fallback_face = if face.is_empty() { None } else { Some(face) };
     if !uid.is_empty() || fallback_face.is_some() {
-        if let Ok(Some(data_url)) = crate::avatar::resolve_and_cache_face_data_url(
-            &app_state.client,
-            &app_state.config_path,
+        if let Ok(Some(data_url)) = avatar::resolve_and_cache_face_data_url(
+            &state.client,
+            &state.config_path,
             uid,
             fallback_face,
         )
@@ -142,7 +141,7 @@ pub(in crate::ws_server) async fn avatar_url_handler(
         }
     }
 
-    let mut resp = Json(json!({ "avatarUrl": super::constants::COMPAT_DEFAULT_AVATAR_URL })).into_response();
+    let mut resp = Json(json!({ "avatarUrl": COMPAT_DEFAULT_AVATAR_URL })).into_response();
     resp.headers_mut().insert(
         "cache-control",
         HeaderValue::from_static("private, max-age=86400"),
@@ -150,8 +149,7 @@ pub(in crate::ws_server) async fn avatar_url_handler(
     resp
 }
 
-
-pub(in crate::ws_server) async fn raw_ws_handler(
+pub(crate) async fn raw_ws_handler(
     ws: WebSocketUpgrade,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
@@ -167,12 +165,12 @@ pub(in crate::ws_server) async fn raw_ws_handler(
 }
 
 #[derive(serde::Deserialize, Default)]
-pub(in crate::ws_server) struct RestActionBody {
+pub(crate) struct RestActionBody {
     pub action: Option<String>,
     pub params: Option<serde_json::Value>,
 }
 
-pub(in crate::ws_server) async fn rest_action_post_handler(
+pub(crate) async fn rest_action_post_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
@@ -197,7 +195,7 @@ pub(in crate::ws_server) async fn rest_action_post_handler(
     }
 
     let params = body.params.unwrap_or(serde_json::Value::Null);
-    match super::action::dispatch_action(&state.app, &action_name, params).await {
+    match state.backend.dispatch_action(&action_name, params).await {
         Ok(result) => Json(json!({ "ok": true, "result": result })).into_response(),
         Err(error) => (
             StatusCode::BAD_REQUEST,
@@ -207,7 +205,7 @@ pub(in crate::ws_server) async fn rest_action_post_handler(
     }
 }
 
-pub(in crate::ws_server) async fn rest_action_path_handler(
+pub(crate) async fn rest_action_path_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
@@ -224,7 +222,7 @@ pub(in crate::ws_server) async fn rest_action_path_handler(
     }
 
     let params = body.map(|b| b.0).unwrap_or(serde_json::Value::Null);
-    match super::action::dispatch_action(&state.app, &action, params).await {
+    match state.backend.dispatch_action(&action, params).await {
         Ok(result) => Json(json!({ "ok": true, "result": result })).into_response(),
         Err(error) => (
             StatusCode::BAD_REQUEST,

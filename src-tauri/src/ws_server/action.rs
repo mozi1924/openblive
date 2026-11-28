@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-use super::utils::{invoke_cmd, now_unix_secs};
+use openblive_ws_server::now_unix_secs;
 use crate::models::{
     AddBlackUserReq, AddLiveTagReq, AddRoomAdminReq, AddSilentUserReq, CreateLiveReserveReq,
     CreateLiveVoteReq, DanmuReq, GetBlackUserListReq, GetRoomAdminListReq, GetSilentUserListReq,
@@ -10,6 +10,10 @@ use crate::models::{
     UpdateTitleReq,
 };
 use crate::state::AppState;
+
+fn invoke_cmd(result: crate::constants::CmdResult) -> Result<Value, String> {
+    result.map_err(|error| error.to_string())
+}
 
 pub async fn dispatch_action(
     app: &AppHandle,

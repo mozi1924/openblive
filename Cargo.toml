@@ -5,6 +5,7 @@ members = [
     "crates/openblive-bili",
     "crates/openblive-tts",
     "crates/openblive-danmu",
+    "crates/openblive-ws-server",
     "src-tauri",
 ]
 
@@ -18,6 +19,7 @@ openblive-core = { path = "crates/openblive-core" }
 openblive-bili = { path = "crates/openblive-bili" }
 openblive-tts = { path = "crates/openblive-tts" }
 openblive-danmu = { path = "crates/openblive-danmu" }
+openblive-ws-server = { path = "crates/openblive-ws-server" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
@@ -44,7 +46,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"
 sha2 = "0.10"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "net", "fs"] }
 tokio-tungstenite = { version = "0.23", features = ["rustls-tls-webpki-roots"] }
 url = "2"
 urlencoding = "2.1.3"

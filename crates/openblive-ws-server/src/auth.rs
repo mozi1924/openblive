@@ -1,7 +1,7 @@
 use axum::http::HeaderMap;
 use std::net::{IpAddr, SocketAddr};
 
-use super::types::WsServerRuntimeState;
+use crate::types::WsServerRuntimeState;
 
 fn is_loopback(addr: SocketAddr) -> bool {
     match addr.ip() {
@@ -10,7 +10,7 @@ fn is_loopback(addr: SocketAddr) -> bool {
     }
 }
 
-pub(in crate::ws_server) fn is_authorized(
+pub(crate) fn is_authorized(
     headers: &HeaderMap,
     query_token: Option<&str>,
     addr: SocketAddr,
@@ -24,7 +24,10 @@ pub(in crate::ws_server) fn is_authorized(
         return true;
     }
 
-    if query_token.map(str::trim).filter(|token| !token.is_empty()) == Some(state.auth_token.trim())
+    if query_token
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        == Some(state.auth_token.trim())
     {
         return true;
     }

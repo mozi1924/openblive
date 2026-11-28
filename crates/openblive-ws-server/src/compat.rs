@@ -5,23 +5,19 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 
-use super::constants::{
+use crate::constants::{
     CHAT_DANMU_MAX_BUFFER, CHAT_HEARTBEAT_INTERVAL_SECS, COMPAT_DEFAULT_AVATAR_URL,
 };
-use super::types::{CompatIncomingFrame, CompatSessionState, WsServerRuntimeState};
-use super::utils::now_unix_secs;
+use crate::types::{CompatIncomingFrame, CompatSessionState, WsServerRuntimeState};
+use crate::utils::now_unix_secs;
 
+use openblive_bili::avatar;
 use std::path::Path;
-use tauri::Manager;
-use crate::state::AppState;
 
-pub(in crate::ws_server) async fn compat_ws_session(
-    socket: WebSocket,
-    state: Arc<WsServerRuntimeState>,
-) {
+pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRuntimeState>) {
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (out_tx, mut out_rx) = mpsc::channel::<Message>(CHAT_DANMU_MAX_BUFFER);
-    let config_path = state.app.state::<AppState>().config_path.clone();
+    let config_path = state.config_path.clone();
 
     let writer = tokio::spawn(async move {
         while let Some(message) = out_rx.recv().await {
@@ -90,8 +86,7 @@ pub(in crate::ws_server) async fn compat_ws_session(
                 };
                 // roomId / roomKey / 身份码相关字段全部兼容接收，但忽略。
                 if should_send_recent {
-                    let recent_messages =
-                        super::raw::fetch_recent_danmu_messages_for_ws(&state.app).await;
+                    let recent_messages = state.backend.fetch_recent_danmu().await;
                     for payload in recent_messages {
                         if let Some(frame) = map_danmu_to_compat_frame(&payload, &config_path) {
                             if out_tx
@@ -117,7 +112,7 @@ fn resolve_avatar_for_compat(config_path: &Path, uid: &str, raw_face: &str) -> S
     let raw_face = raw_face.trim();
 
     if !uid.is_empty() {
-        if let Some(cached) = crate::avatar::load_cached_face_data_url(config_path, uid) {
+        if let Some(cached) = avatar::load_cached_face_data_url(config_path, uid) {
             return cached;
         }
     }

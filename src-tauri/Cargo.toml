@@ -17,6 +17,7 @@ openblive-core.workspace = true
 openblive-bili.workspace = true
 openblive-tts.workspace = true
 openblive-danmu.workspace = true
+openblive-ws-server.workspace = true
 
 log.workspace = true
 
@@ -31,7 +32,6 @@ serde_json.workspace = true
 anyhow.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
-axum.workspace = true
 url.workspace = true
 chrono.workspace = true
 tokio-tungstenite.workspace = true
