@@ -11,6 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 const DANMU_RECONNECT_BASE_MS: u64 = 500;
 const DANMU_RECONNECT_MAX_MS: u64 = 30_000;
 const DANMU_RECONNECT_JITTER_MS: u64 = 500;
+const DANMU_READ_TIMEOUT_SECS: u64 = 90;
 
 #[derive(Clone)]
 struct DanmuHost {
@@ -124,7 +125,7 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
                     continue;
                 }
 
-                let heartbeat = tokio::spawn(async move {
+                let mut heartbeat = tokio::spawn(async move {
                     loop {
                         let mut heartbeat_packet = vec![];
                         heartbeat_packet.extend_from_slice(&(16u32).to_be_bytes());
@@ -140,27 +141,59 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
                 });
 
                 let mut reenter_delay_secs: Option<u64> = None;
-                while let Some(message) = read.next().await {
-                    match message {
-                        Ok(Message::Binary(data)) => {
-                            if let Some(delay_secs) = decode_and_emit(&pipeline, &data) {
-                                reenter_delay_secs = Some(delay_secs);
-                                (on_reenter)(delay_secs, &host.host, host.port);
-                                log::info!(
-                                    "[danmu] received REENTER_LIVE_ROOM, reconnect in {}s",
-                                    delay_secs
-                                );
-                                break;
-                            }
-                        }
-                        Ok(_) => {}
-                        Err(error) => {
+                loop {
+                    tokio::select! {
+                        _ = &mut heartbeat => {
                             log::info!(
-                                "[danmu] read failed on {}:{}: {error}",
+                                "[danmu] heartbeat exited on {}:{}, reconnecting",
                                 host.host,
                                 host.port
                             );
                             break;
+                        }
+                        incoming = tokio::time::timeout(
+                            Duration::from_secs(DANMU_READ_TIMEOUT_SECS),
+                            read.next(),
+                        ) => {
+                            match incoming {
+                                Ok(Some(Ok(Message::Binary(data)))) => {
+                                    if let Some(delay_secs) = decode_and_emit(&pipeline, &data) {
+                                        reenter_delay_secs = Some(delay_secs);
+                                        (on_reenter)(delay_secs, &host.host, host.port);
+                                        log::info!(
+                                            "[danmu] received REENTER_LIVE_ROOM, reconnect in {}s",
+                                            delay_secs
+                                        );
+                                        break;
+                                    }
+                                }
+                                Ok(Some(Ok(_))) => {}
+                                Ok(Some(Err(error))) => {
+                                    log::info!(
+                                        "[danmu] read failed on {}:{}: {error}",
+                                        host.host,
+                                        host.port
+                                    );
+                                    break;
+                                }
+                                Ok(None) => {
+                                    log::info!(
+                                        "[danmu] stream closed on {}:{}",
+                                        host.host,
+                                        host.port
+                                    );
+                                    break;
+                                }
+                                Err(_) => {
+                                    log::warn!(
+                                        "[danmu] read timed out after {}s on {}:{}, reconnecting",
+                                        DANMU_READ_TIMEOUT_SECS,
+                                        host.host,
+                                        host.port
+                                    );
+                                    break;
+                                }
+                            }
                         }
                     }
                 }

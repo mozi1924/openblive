@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import * as i18n from "../lang/i18n";
 import { mergeConfig, toBool, toInt, toFloat } from "../utils";
+import { BoundedIdDeduplicator } from "../utils/dedup";
 import * as trie from "../utils/trie";
 import * as chatConfig from "../api/chatConfig";
 import * as chat from "../api/chat";
@@ -25,6 +26,7 @@ export default function Room({
 
   const chatClient = useRef<ChatClientRelay | null>(null);
   const pendingMsgIdToPromise = useRef<Map<string, Promise<void>>>(new Map());
+  const seenMessageIds = useRef<BoundedIdDeduplicator>(new BoundedIdDeduplicator(5000));
   const rendererRef = useRef<ChatRendererRef | null>(null);
 
   // Parse configurations from query parameters
@@ -309,6 +311,9 @@ export default function Room({
   const handlersRef = useRef<any>({});
   handlersRef.current = {
     onAddText(data: any) {
+      if (!seenMessageIds.current.markIfNew(data?.id)) {
+        return;
+      }
       const promise = (async () => {
         const cfg = stateRef.current.config;
         if (!cfg.showDanmaku || !filterTextMessage(data)) {
@@ -353,6 +358,9 @@ export default function Room({
     },
 
     onAddGift(data: any) {
+      if (!seenMessageIds.current.markIfNew(data?.id)) {
+        return;
+      }
       const cfg = stateRef.current.config;
       if (!cfg.showGift) {
         return;
@@ -395,6 +403,9 @@ export default function Room({
     },
 
     onAddMember(data: any) {
+      if (!seenMessageIds.current.markIfNew(data?.id)) {
+        return;
+      }
       const cfg = stateRef.current.config;
       if (!cfg.showGift || !filterNewMemberMessage(data)) {
         return;
@@ -423,6 +434,9 @@ export default function Room({
     },
 
     onAddSuperChat(data: any) {
+      if (!seenMessageIds.current.markIfNew(data?.id)) {
+        return;
+      }
       const cfg = stateRef.current.config;
       if (!cfg.showGift || !filterSuperChatMessage(data)) {
         return;
@@ -543,6 +557,8 @@ export default function Room({
   }, [strConfig]);
 
   useEffect(() => {
+    seenMessageIds.current.clear();
+
     const onVisibilityChange = () => {
       if (document.visibilityState !== "visible") {
         return;
@@ -561,6 +577,7 @@ export default function Room({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (chatClient.current) {
         chatClient.current.stop();
+        chatClient.current = null;
       }
     };
   }, [roomKeyValue, roomKeyType]);

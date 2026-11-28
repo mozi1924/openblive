@@ -2,7 +2,7 @@ use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 use tokio::time::{self, Duration};
 
 use crate::constants::{
@@ -14,17 +14,55 @@ use crate::utils::now_unix_secs;
 use openblive_bili::avatar;
 use std::path::Path;
 
+const COMPAT_WS_SEND_TIMEOUT_SECS: u64 = 15;
+
+fn has_dedicated_danmu_id(payload: &Value) -> bool {
+    payload
+        .get("danmu_id_str")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+fn should_send_recent_on_join(payload: &Value, is_reconnect: bool) -> bool {
+    !is_reconnect || has_dedicated_danmu_id(payload)
+}
+
+fn resolve_compat_danmu_id(payload: &Value, fallback_prefix: &str) -> String {
+    payload
+        .get("danmu_id_str")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "0")
+        .or_else(|| {
+            payload
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{fallback_prefix}-{}", now_unix_secs()))
+}
+
 pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRuntimeState>) {
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (out_tx, mut out_rx) = mpsc::channel::<Message>(CHAT_DANMU_MAX_BUFFER);
     let config_path = state.config_path.clone();
 
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         while let Some(message) = out_rx.recv().await {
-            if ws_sender.send(message).await.is_err() {
-                break;
+            match time::timeout(
+                Duration::from_secs(COMPAT_WS_SEND_TIMEOUT_SECS),
+                ws_sender.send(message),
+            )
+            .await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) | Err(_) => break,
             }
         }
+        let _ = ws_sender.close().await;
     });
 
     let joined_state = Arc::new(tokio::sync::Mutex::new(CompatSessionState::default()));
@@ -32,8 +70,9 @@ pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRunt
     let mut danmu_rx = state.danmu_tx.subscribe();
     let out_tx_for_pump = out_tx.clone();
     let config_path_for_pump = config_path.clone();
-    let pump = tokio::spawn(async move {
+    let mut pump = tokio::spawn(async move {
         let mut heartbeat = time::interval(Duration::from_secs(CHAT_HEARTBEAT_INTERVAL_SECS));
+        heartbeat.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 _ = heartbeat.tick() => {
@@ -45,7 +84,11 @@ pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRunt
                 payload = danmu_rx.recv() => {
                     let payload = match payload {
                         Ok(value) => value,
-                        Err(_) => continue,
+                        Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                            log::warn!("[ws-server] compat session lagged by {skipped} messages");
+                            continue;
+                        }
+                        Err(broadcast::error::RecvError::Closed) => break,
                     };
                     let joined = {
                         let guard = joined_state_for_pump.lock().await;
@@ -68,34 +111,68 @@ pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRunt
         }
     });
 
-    while let Some(Ok(message)) = ws_receiver.next().await {
-        let text = match message {
-            Message::Text(text) => text,
-            Message::Binary(bytes) => String::from_utf8_lossy(&bytes).into_owned().into(),
-            Message::Close(_) => break,
-            Message::Ping(_) | Message::Pong(_) => continue,
-        };
+    let mut recent_backfill_task: Option<tokio::task::JoinHandle<()>> = None;
 
-        if let Ok(frame) = serde_json::from_str::<CompatIncomingFrame>(&text) {
-            if frame.cmd == 1 {
-                let should_send_recent = {
-                    let mut guard = joined_state.lock().await;
-                    let should_send = !guard.joined;
-                    guard.joined = true;
-                    should_send
+    loop {
+        tokio::select! {
+            _ = &mut writer => {
+                break;
+            }
+            _ = &mut pump => {
+                break;
+            }
+            maybe_message = ws_receiver.next() => {
+                let Some(Ok(message)) = maybe_message else {
+                    break;
                 };
-                // roomId / roomKey / 身份码相关字段全部兼容接收，但忽略。
-                if should_send_recent {
-                    let recent_messages = state.backend.fetch_recent_danmu().await;
-                    for payload in recent_messages {
-                        if let Some(frame) = map_danmu_to_compat_frame(&payload, &config_path) {
-                            if out_tx
-                                .send(Message::Text(frame.to_string().into()))
-                                .await
-                                .is_err()
-                            {
-                                break;
-                            }
+                let text = match message {
+                    Message::Text(text) => text,
+                    Message::Binary(bytes) => String::from_utf8_lossy(&bytes).into_owned().into(),
+                    Message::Close(_) => break,
+                    Message::Ping(_) | Message::Pong(_) => continue,
+                };
+
+                if let Ok(frame) = serde_json::from_str::<CompatIncomingFrame>(&text) {
+                    if frame.cmd == 0 {
+                        let heartbeat_reply = json!({"cmd": 0, "data": {}});
+                        let _ = out_tx.try_send(Message::Text(heartbeat_reply.to_string().into()));
+                    } else if frame.cmd == 1 {
+                        let is_reconnect = frame
+                            .data
+                            .as_ref()
+                            .and_then(|data| data.get("isReconnect"))
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let should_send_recent = {
+                            let mut guard = joined_state.lock().await;
+                            let should_send = !guard.joined;
+                            guard.joined = true;
+                            should_send
+                        };
+                        // roomId / roomKey / 身份码相关字段全部兼容接收，但忽略。
+                        if should_send_recent {
+                            let state_clone = Arc::clone(&state);
+                            let out_tx_clone = out_tx.clone();
+                            let config_path_clone = config_path.clone();
+                            recent_backfill_task = Some(tokio::spawn(async move {
+                                let recent_messages = state_clone.backend.fetch_recent_danmu().await;
+                                for payload in recent_messages {
+                                    if !should_send_recent_on_join(&payload, is_reconnect) {
+                                        continue;
+                                    }
+                                    if let Some(frame) =
+                                        map_danmu_to_compat_frame(&payload, &config_path_clone)
+                                    {
+                                        if out_tx_clone
+                                            .send(Message::Text(frame.to_string().into()))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
+                            }));
                         }
                     }
                 }
@@ -103,6 +180,9 @@ pub(crate) async fn compat_ws_session(socket: WebSocket, state: Arc<WsServerRunt
         }
     }
 
+    if let Some(task) = recent_backfill_task {
+        task.abort();
+    }
     pump.abort();
     writer.abort();
 }
@@ -220,11 +300,7 @@ fn build_compat_text_data(payload: &Value, config_path: &Path) -> Value {
         .get("sender_guard_level")
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    let id = payload
-        .get("id")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("compat-{}", now_unix_secs()));
+    let id = resolve_compat_danmu_id(payload, "compat");
     let content = payload
         .get("content")
         .and_then(Value::as_str)
@@ -464,5 +540,71 @@ fn build_compat_super_chat_data(payload: &Value, config_path: &Path) -> Value {
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{
+        build_compat_text_data, has_dedicated_danmu_id, should_send_recent_on_join,
+    };
+    use serde_json::json;
+    use std::path::Path;
 
+    #[test]
+    fn build_compat_text_data_prefers_danmu_id_str_for_live_and_history() {
+        let live_payload = json!({
+            "id": "local-random-id-123",
+            "danmu_id_str": "bili-dm-998877",
+            "sender": "alice",
+            "sender_uid": 42,
+            "content": "hello"
+        });
+        let history_payload = json!({
+            "id": "bili-dm-998877",
+            "danmu_id_str": "bili-dm-998877",
+            "sender": "alice",
+            "sender_uid": 42,
+            "content": "hello",
+            "history": true
+        });
+
+        let live_compat = build_compat_text_data(&live_payload, Path::new("test.json"));
+        let history_compat = build_compat_text_data(&history_payload, Path::new("test.json"));
+
+        assert_eq!(live_compat[11].as_str(), Some("bili-dm-998877"));
+        assert_eq!(history_compat[11].as_str(), Some("bili-dm-998877"));
+    }
+
+    #[test]
+    fn build_compat_text_data_falls_back_when_danmu_id_str_missing_or_zero() {
+        let payload = json!({
+            "id": "local-fallback-1",
+            "danmu_id_str": "0",
+            "sender": "bob",
+            "content": "hi"
+        });
+        let compat = build_compat_text_data(&payload, Path::new("test.json"));
+        assert_eq!(compat[11].as_str(), Some("local-fallback-1"));
+        assert!(!has_dedicated_danmu_id(&payload));
+    }
+
+    #[test]
+    fn should_send_recent_on_join_filters_unidentified_history_only_on_reconnect() {
+        let identified = json!({
+            "id": "bili-dm-1",
+            "danmu_id_str": "bili-dm-1",
+            "content": "test",
+            "history": true
+        });
+        let unidentified = json!({
+            "id": "history-room-42-0",
+            "danmu_id_str": null,
+            "content": "test",
+            "history": true
+        });
+
+        assert!(should_send_recent_on_join(&identified, false));
+        assert!(should_send_recent_on_join(&unidentified, false));
+        assert!(should_send_recent_on_join(&identified, true));
+        assert!(!should_send_recent_on_join(&unidentified, true));
+    }
+}
 

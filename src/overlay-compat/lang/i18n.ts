@@ -19,7 +19,13 @@ export function setLocale(locale: string) {
   } else {
     currentLocale = "en";
   }
-  window.localStorage.lang = currentLocale;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.lang = currentLocale;
+    }
+  } catch {
+    // Ignore storage access errors in restricted browser contexts
+  }
 }
 
 export function getNestedValue(obj: any, path: string): any {
@@ -51,9 +57,16 @@ export function te(key: string): boolean {
 }
 
 function initLocale() {
-  let locale = window.localStorage.lang;
+  let locale: string | undefined;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      locale = window.localStorage.lang;
+    }
+  } catch {
+    locale = undefined;
+  }
   if (!locale) {
-    const lang = navigator.language;
+    const lang = typeof navigator !== "undefined" ? navigator.language || "zh" : "zh";
     if (lang.startsWith("zh")) {
       locale = "zh";
     } else if (lang.startsWith("ja")) {

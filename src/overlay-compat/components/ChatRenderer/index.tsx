@@ -420,7 +420,11 @@ export const ChatRenderer = forwardRef<ChatRendererRef, ChatRendererProps>(
           mergedGroup.push(message);
         }
       }
-      handleMessageGroup(mergedGroup);
+      try {
+        handleMessageGroup(mergedGroup);
+      } catch (error) {
+        console.error("Failed to render chat message group:", error);
+      }
 
       if (smoothedMessageQueue.current.length <= 0) {
         return;
@@ -638,6 +642,7 @@ export const ChatRenderer = forwardRef<ChatRendererRef, ChatRendererProps>(
         window.removeEventListener("resize", maybeResizeScrollContainer);
         if (emitSmoothedMessageTimerId.current) {
           window.clearTimeout(emitSmoothedMessageTimerId.current);
+          emitSmoothedMessageTimerId.current = null;
         }
         resetSmoothScroll();
       };
