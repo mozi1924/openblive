@@ -106,6 +106,8 @@ pub(crate) async fn start_danmu_monitor_inner(
 
     let state_for_cfg = state.clone();
     let state_for_ws = state.clone();
+    let state_for_live_end = state.clone();
+    let host_for_live_end = Arc::clone(host);
     let pipeline = Arc::new(DanmuPipelineContext {
         host: Arc::clone(host),
         client: client.clone(),
@@ -119,6 +121,44 @@ pub(crate) async fn start_danmu_monitor_inner(
         }),
         on_message: Arc::new(move |message| {
             state_for_ws.broadcast_danmu_message(message);
+            let cmd = message.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
+            if cmd == "CUT_OFF" || cmd == "CUT_OFF_V2" {
+                let reason = message
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let host_task = Arc::clone(&host_for_live_end);
+                let state_task = state_for_live_end.clone();
+                tokio::spawn(async move {
+                    super::flow::record_live_ended_event(
+                        Some(host_task),
+                        &state_task,
+                        "cut_off",
+                        reason,
+                        false,
+                    )
+                    .await;
+                });
+            } else if cmd == "PREPARING" {
+                let content = message
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if content != "i18n.live.event.preparing_round" {
+                    let host_task = Arc::clone(&host_for_live_end);
+                    let state_task = state_for_live_end.clone();
+                    tokio::spawn(async move {
+                        super::flow::record_live_ended_event(
+                            Some(host_task),
+                            &state_task,
+                            "remote_stop",
+                            None,
+                            true,
+                        )
+                        .await;
+                    });
+                }
+            }
         }),
     });
 

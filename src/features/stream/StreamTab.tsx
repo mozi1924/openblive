@@ -22,6 +22,7 @@ import { RoomNewsPanel } from "./components/RoomNewsPanel";
 import { LiveReservePanel } from "./components/LiveReservePanel";
 import { PartitionPanel } from "./components/PartitionPanel";
 import { TagsPanel } from "./components/TagsPanel";
+import { StreamTimeShiftPanel } from "./components/StreamTimeShiftPanel";
 import { StreamEndpointsPanel } from "./components/StreamEndpointsPanel";
 import { LinkageStatusPanel } from "./components/LinkageStatusPanel";
 
@@ -307,6 +308,14 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
                 onChangeTagInput={onChangeTagInput}
                 onAddTag={onAddTag}
                 onRemoveTag={onRemoveTag}
+              />
+
+              <div className="h-px bg-white/5" />
+
+              <StreamTimeShiftPanel
+                locale={locale}
+                uid={session?.uid ?? 0}
+                roomId={session?.room_id}
               />
             </div>
           </div>

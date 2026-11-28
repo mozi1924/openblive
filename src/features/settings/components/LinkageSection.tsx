@@ -249,6 +249,42 @@ export function LinkageSection({
               />
             </div>
           )}
+
+          <div className="space-y-2 pt-2 border-t border-white/5">
+            <div>
+              <span className="block text-xs font-bold text-gray-200">
+                {t(locale, "ui.settings.stream.protocol_prefer")}
+              </span>
+              <span className="mt-0.5 block text-[10px] text-gray-500 font-medium">
+                {t(locale, "ui.settings.stream.protocol_prefer.desc")}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {(
+                [
+                  ["rtmp", "ui.settings.stream.protocol_prefer.rtmp"],
+                  ["srt_fallback_rtmp", "ui.settings.stream.protocol_prefer.srt_fallback"],
+                  ["srt_only", "ui.settings.stream.protocol_prefer.srt_only"],
+                ] as const
+              ).map(([value, labelKey]) => {
+                const active = (appConfig.prefer_stream_protocol || "rtmp") === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => onChangeConfig("prefer_stream_protocol", value)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold transition-all ${
+                      active
+                        ? "border-bili-blue/40 bg-bili-blue/10 text-bili-blue"
+                        : "border-white/8 bg-white/2 text-gray-400 hover:border-white/15 hover:text-gray-200"
+                    }`}
+                  >
+                    {t(locale, labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
     </>

@@ -24,6 +24,7 @@ pub mod profile_api;
 pub mod profile_sync;
 pub mod session;
 pub mod stream;
+pub mod time_shift;
 pub mod user_manage;
 
 pub use client_version::{
@@ -48,6 +49,7 @@ pub use profile_sync::{
     sync_live_room_profile, sync_live_room_profile_runtime, sync_live_status as sync_live_status_raw,
     sync_live_status_runtime,
 };
+pub use time_shift::{get_stream_time_shift, set_stream_time_shift};
 use session::resolve_room_scoped_auth_context;
 pub use user_manage::{
     add_black_user_inner as add_black_user, add_room_admin_inner as add_room_admin,

@@ -124,6 +124,47 @@ describe("DashboardTab", () => {
     expect(screen.getByText("弹幕高峰")).toBeTruthy();
   });
 
+  it("renders last stop summary even when replay sessions are empty", async () => {
+    const { useDashboardData } = await import("./useDashboardData");
+    vi.mocked(useDashboardData).mockReturnValue({
+      snapshot: {
+        current_uid: "1001",
+        overview: [],
+        sessions: [],
+        latest_session: null,
+        last_stop_live: {
+          live_key: "lk-cut",
+          title: "Late Stream",
+          start_time: 1710000000,
+          end_time: 1710001800,
+          end_reason: "cut_off",
+          cut_off_reason: "违规提醒",
+          stats: {
+            live_time: 1800,
+            add_fans: 3,
+            revenue: 12.5,
+            new_fans_club: 1,
+            danmu_num: 45,
+            max_online: 22,
+            watched_count: 130,
+          },
+        },
+        fetched_at: 1710002000,
+      },
+      loading: false,
+      refreshing: false,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    render(<DashboardTab locale="zh-CN" currentUid="1001" />);
+
+    expect(screen.getByText("最近下播快报")).toBeTruthy();
+    expect(screen.getByText("直播间被切断（掐播）")).toBeTruthy();
+    expect(screen.getByText("Late Stream")).toBeTruthy();
+    expect(screen.getByText("切断原因：违规提醒")).toBeTruthy();
+  });
+
   it("does not render a mismatched account snapshot", async () => {
     const { useDashboardData } = await import("./useDashboardData");
     vi.mocked(useDashboardData).mockReturnValue({

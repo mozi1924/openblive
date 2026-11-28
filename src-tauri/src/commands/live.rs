@@ -4,8 +4,9 @@ use openblive_core::models::{
     AddBlackUserReq, AddLiveTagReq, AddRoomAdminReq, AddSilentUserReq, CreateLiveReserveReq,
     CreateLiveVoteReq, DanmuReq, GetBlackUserListReq, GetCoverDataUrlReq, GetLiveCoverAdviceReq,
     GetRoomAdminListReq, GetSilentUserListReq, RemoveBlackUserReq, RemoveLiveTagReq,
-    RemoveRoomAdminReq, RemoveSilentUserReq, TerminateLiveVoteReq, UpdateAreaReq, UpdateLiveCoverReq,
-    UpdateRoomNewsReq, UpdateTagsReq, UpdateTitleReq, UploadLiveCoverFileReq, UploadLiveCoverReq,
+    RemoveRoomAdminReq, RemoveSilentUserReq, SetStreamTimeShiftReq, TerminateLiveVoteReq,
+    UpdateAreaReq, UpdateLiveCoverReq, UpdateRoomNewsReq, UpdateTagsReq, UpdateTitleReq,
+    UploadLiveCoverFileReq, UploadLiveCoverReq,
 };
 use openblive_service::live;
 use openblive_service::state::AppState;
@@ -238,4 +239,17 @@ pub async fn start_danmu_monitor(app: AppHandle, state: State<'_, AppState>) -> 
 pub async fn stop_danmu_monitor(app: AppHandle, state: State<'_, AppState>) -> CmdResult {
     let host = TauriRuntimeHost::new(app);
     live::stop_danmu_monitor(&host, &state).await
+}
+
+#[tauri::command]
+pub async fn get_stream_time_shift(state: State<'_, AppState>) -> CmdResult {
+    live::get_stream_time_shift(&state).await
+}
+
+#[tauri::command]
+pub async fn set_stream_time_shift(
+    req: SetStreamTimeShiftReq,
+    state: State<'_, AppState>,
+) -> CmdResult {
+    live::set_stream_time_shift(req, &state).await
 }

@@ -116,6 +116,35 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
     updated
 }
 
+pub fn generate_app_buvid() -> String {
+    use rand::RngCore;
+    let mut bytes = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let pid = std::process::id();
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{}user",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15],
+        pid
+    )
+}
+
 pub fn app_sign(params: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut signed = params.clone();
     let app_key = endpoints::app_key();
@@ -125,6 +154,28 @@ pub fn app_sign(params: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let sign = format!("{:x}", md5::compute(format!("{query}{app_sec}")));
     signed.insert("sign".into(), sign);
     signed
+}
+
+pub fn livehime_sign(
+    params: &BTreeMap<String, String>,
+    include_access_key: bool,
+    version: &str,
+    build: u64,
+    platform: &str,
+    ts: &str,
+) -> BTreeMap<String, String> {
+    let mut merged = BTreeMap::new();
+    if include_access_key {
+        merged.insert("access_key".into(), String::new());
+    }
+    merged.insert("build".into(), build.to_string());
+    merged.insert("platform".into(), platform.to_string());
+    merged.insert("ts".into(), ts.to_string());
+    merged.insert("version".into(), version.to_string());
+    for (key, value) in params {
+        merged.insert(key.clone(), value.clone());
+    }
+    app_sign(&merged)
 }
 
 fn mixin_key(orig: &str) -> String {
@@ -228,7 +279,8 @@ pub async fn get_danmu_info(client: &BiliClient, room_id: &str) -> Result<serde_
 
 #[cfg(test)]
 mod tests {
-    use super::ticket_hmac_sha256;
+    use super::{generate_app_buvid, livehime_sign, ticket_hmac_sha256};
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_ticket_hmac_sha256() {
@@ -239,5 +291,28 @@ mod tests {
         // Verification against same HMAC key "XgwSnGZ1p" and message "ts1700000000"
         let expected = ticket_hmac_sha256(1700000000);
         assert_eq!(hexsign, expected);
+    }
+
+    #[test]
+    fn test_generate_app_buvid_format() {
+        let buvid = generate_app_buvid();
+        assert!(buvid.ends_with("user"));
+        assert!(buvid.len() > 36);
+        assert_eq!(buvid.chars().nth(8), Some('-'));
+        assert_eq!(buvid.chars().nth(14), Some('4'));
+    }
+
+    #[test]
+    fn test_livehime_sign_includes_expected_fields() {
+        let mut params = BTreeMap::new();
+        params.insert("room_id".into(), "12345".into());
+        let signed = livehime_sign(&params, true, "8.7.0.11081", 11081, "pc_link", "1700000000");
+        assert_eq!(signed.get("access_key").map(String::as_str), Some(""));
+        assert_eq!(signed.get("build").map(String::as_str), Some("11081"));
+        assert_eq!(signed.get("platform").map(String::as_str), Some("pc_link"));
+        assert_eq!(signed.get("version").map(String::as_str), Some("8.7.0.11081"));
+        assert_eq!(signed.get("room_id").map(String::as_str), Some("12345"));
+        assert!(signed.contains_key("appkey"));
+        assert_eq!(signed.get("sign").map(String::len), Some(32));
     }
 }

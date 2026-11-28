@@ -1,4 +1,5 @@
 use openblive_bili::bili::app_sign;
+use openblive_bili::client::RequestProfile;
 use openblive_core::config::save_config;
 use openblive_core::constants::{CmdResult, DEFAULT_LIVEHIME_BUILD, DEFAULT_LIVEHIME_VERSION};
 use openblive_core::endpoints;
@@ -40,6 +41,8 @@ pub async fn refresh_live_client_version_inner(state: &AppState) -> Result<(Stri
         runtime.config.live_client_build = build;
         runtime.config.live_client_synced_at = chrono::Utc::now().timestamp();
         save_config(&state.config_path, &runtime.config, &state.master_key);
+        drop(runtime);
+        endpoints::set_live_client_identity(&version, build);
         return Ok((version, build));
     }
 
@@ -55,9 +58,11 @@ pub async fn refresh_live_client_version_inner(state: &AppState) -> Result<(Stri
 
     let value = state
         .client
-        .get_json(
+        .get_json_with_profile(
             &endpoints::live_api("/xlive/app-blink/v1/liveVersionInfo/getHomePageLiveVersion"),
             &query,
+            "",
+            RequestProfile::App,
         )
         .await
         .map_err(|error| error.to_string())?;
@@ -78,10 +83,12 @@ pub async fn refresh_live_client_version_inner(state: &AppState) -> Result<(Stri
     runtime.config.live_client_build = build;
     runtime.config.live_client_synced_at = chrono::Utc::now().timestamp();
     save_config(&state.config_path, &runtime.config, &state.master_key);
+    drop(runtime);
+    endpoints::set_live_client_identity(&version, build);
     Ok((version, build))
 }
 
-async fn resolve_live_client_version(state: &AppState, force_refresh: bool) -> (String, u64, bool) {
+pub(crate) async fn resolve_live_client_version(state: &AppState, force_refresh: bool) -> (String, u64, bool) {
     let override_version = endpoints::livehime_version_override();
     let override_build = endpoints::livehime_build_override();
     if !override_version.trim().is_empty() || override_build.is_some() {
@@ -116,17 +123,6 @@ async fn resolve_live_client_version(state: &AppState, force_refresh: bool) -> (
 
     let (version, build) = sanitized_live_client_version(&cached_version, cached_build);
     (version, build, true)
-}
-
-pub(crate) async fn inject_live_client_identity(
-    state: &AppState,
-    form: &mut BTreeMap<String, String>,
-    force_refresh: bool,
-) -> bool {
-    let (version, build, from_cache) = resolve_live_client_version(state, force_refresh).await;
-    form.insert("version".into(), version);
-    form.insert("build".into(), build.to_string());
-    from_cache
 }
 
 pub async fn refresh_live_client_version(state: &AppState) -> CmdResult {

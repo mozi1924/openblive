@@ -11,6 +11,19 @@ function getCachedSnapshot(uid: string | null): LiveDashboardSnapshot | null {
   return dashboardCache.get(uid) || null;
 }
 
+const DASHBOARD_INVALIDATE_EVENT = "openblive:dashboard-invalidate";
+
+export function invalidateDashboardCache(uid?: string | null) {
+  if (uid && uid.trim()) {
+    dashboardCache.delete(uid.trim());
+  } else {
+    dashboardCache.clear();
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(DASHBOARD_INVALIDATE_EVENT));
+  }
+}
+
 export function resetDashboardCacheForTests() {
   dashboardCache.clear();
 }
@@ -111,6 +124,21 @@ export function useDashboardData(currentUid: string | null) {
     setRefreshing(false);
     void load();
   }, [currentUid, load]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handler = () => {
+      if (activeUidRef.current) {
+        void load({ background: Boolean(getCachedSnapshot(activeUidRef.current)) });
+      }
+    };
+    window.addEventListener(DASHBOARD_INVALIDATE_EVENT, handler);
+    return () => {
+      window.removeEventListener(DASHBOARD_INVALIDATE_EVENT, handler);
+    };
+  }, [load]);
 
   return {
     snapshot,

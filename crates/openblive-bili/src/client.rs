@@ -1,11 +1,18 @@
+use openblive_core::constants::DEFAULT_DEVICE_PLATFORM;
 use openblive_core::endpoints;
 use anyhow::Result;
 use reqwest::cookie::{CookieStore, Jar};
-use reqwest::header::{COOKIE, ORIGIN, REFERER, USER_AGENT};
+use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, COOKIE, ORIGIN, REFERER, USER_AGENT};
 use reqwest::multipart::Form;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use url::Url;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestProfile {
+    Web,
+    App,
+}
 
 #[derive(Clone)]
 pub struct BiliClient {
@@ -39,15 +46,8 @@ impl BiliClient {
         url: &str,
         params: &[(&str, String)],
     ) -> Result<serde_json::Value> {
-        Ok(self
-            .http
-            .get(url)
-            .header(USER_AGENT, endpoints::http_user_agent())
-            .query(params)
-            .send()
-            .await?
-            .json()
-            .await?)
+        self.get_json_with_profile(url, params, "", RequestProfile::Web)
+            .await
     }
 
     pub async fn get_json_with_cookie(
@@ -56,13 +56,23 @@ impl BiliClient {
         params: &[(&str, String)],
         cookie_header: &str,
     ) -> Result<serde_json::Value> {
-        let mut request = self
-            .http
-            .get(url)
-            .header(USER_AGENT, endpoints::http_user_agent())
-            .query(params);
-        if !cookie_header.trim().is_empty() {
-            request = request.header(COOKIE, cookie_header.trim());
+        self.get_json_with_profile(url, params, cookie_header, RequestProfile::Web)
+            .await
+    }
+
+    pub async fn get_json_with_profile(
+        &self,
+        url: &str,
+        params: &[(&str, String)],
+        cookie_header: &str,
+        profile: RequestProfile,
+    ) -> Result<serde_json::Value> {
+        let mut request = self.http.get(url).query(params);
+        request = apply_profile_headers(request, profile);
+        let trimmed = cookie_header.trim();
+        if !trimmed.is_empty() {
+            let enriched = enrich_device_cookies(trimmed);
+            request = request.header(COOKIE, enriched);
         }
         Ok(request.send().await?.json().await?)
     }
@@ -72,15 +82,8 @@ impl BiliClient {
         url: &str,
         form: &BTreeMap<String, String>,
     ) -> Result<serde_json::Value> {
-        Ok(self
-            .http
-            .post(url)
-            .header(USER_AGENT, endpoints::http_user_agent())
-            .form(form)
-            .send()
-            .await?
-            .json()
-            .await?)
+        self.post_form_with_profile(url, form, "", RequestProfile::Web)
+            .await
     }
 
     pub async fn post_form_with_cookie(
@@ -89,13 +92,23 @@ impl BiliClient {
         form: &BTreeMap<String, String>,
         cookie_header: &str,
     ) -> Result<serde_json::Value> {
-        let mut request = self
-            .http
-            .post(url)
-            .header(USER_AGENT, endpoints::http_user_agent())
-            .form(form);
-        if !cookie_header.trim().is_empty() {
-            request = request.header(COOKIE, cookie_header.trim());
+        self.post_form_with_profile(url, form, cookie_header, RequestProfile::Web)
+            .await
+    }
+
+    pub async fn post_form_with_profile(
+        &self,
+        url: &str,
+        form: &BTreeMap<String, String>,
+        cookie_header: &str,
+        profile: RequestProfile,
+    ) -> Result<serde_json::Value> {
+        let mut request = self.http.post(url).form(form);
+        request = apply_profile_headers(request, profile);
+        let trimmed = cookie_header.trim();
+        if !trimmed.is_empty() {
+            let enriched = enrich_device_cookies(trimmed);
+            request = request.header(COOKIE, enriched);
         }
         Ok(request.send().await?.json().await?)
     }
@@ -106,17 +119,12 @@ impl BiliClient {
         form: Form,
         cookie_header: &str,
     ) -> Result<serde_json::Value> {
-        let referer = endpoints::live_web_origin();
-        let origin = referer.trim_end_matches('/');
-        let mut request = self
-            .http
-            .post(url)
-            .header(USER_AGENT, endpoints::http_user_agent())
-            .header(REFERER, &referer)
-            .header(ORIGIN, origin)
-            .multipart(form);
-        if !cookie_header.trim().is_empty() {
-            request = request.header(COOKIE, cookie_header.trim());
+        let mut request = self.http.post(url).multipart(form);
+        request = apply_profile_headers(request, RequestProfile::Web);
+        let trimmed = cookie_header.trim();
+        if !trimmed.is_empty() {
+            let enriched = enrich_device_cookies(trimmed);
+            request = request.header(COOKIE, enriched);
         }
         Ok(request.send().await?.json().await?)
     }
@@ -140,6 +148,53 @@ impl BiliClient {
             self.jar.add_cookie_str(&enriched, &url);
         }
     }
+}
+
+pub fn apply_profile_headers(
+    mut request: reqwest::RequestBuilder,
+    profile: RequestProfile,
+) -> reqwest::RequestBuilder {
+    let buvid = endpoints::app_buvid();
+    if !buvid.is_empty() {
+        request = request.header("buvid", buvid);
+    }
+
+    match profile {
+        RequestProfile::App => request.header(USER_AGENT, endpoints::livehime_app_user_agent()),
+        RequestProfile::Web => {
+            let live_origin = endpoints::live_web_origin();
+            let origin = live_origin.trim_end_matches('/').to_string();
+            let referer = format!("{origin}/");
+            request
+                .header(USER_AGENT, endpoints::livehime_web_user_agent())
+                .header(ACCEPT, "*/*")
+                .header(ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9")
+                .header(ORIGIN, origin)
+                .header(REFERER, referer)
+                .header("sec-ch-ua-mobile", "?0")
+                .header("Sec-Fetch-Site", "same-site")
+                .header("Sec-Fetch-Mode", "cors")
+                .header("Sec-Fetch-Dest", "empty")
+        }
+    }
+}
+
+pub fn enrich_device_cookies(cookie_header: &str) -> String {
+    let mut updated = cookie_header.trim().to_string();
+    if parse_cookie_value(&updated, "appkey").is_none() {
+        updated = upsert_cookie_value(&updated, "appkey", &endpoints::app_key());
+    }
+    if parse_cookie_value(&updated, "device_name").is_none() {
+        updated = upsert_cookie_value(&updated, "device_name", &endpoints::device_name());
+    }
+    if parse_cookie_value(&updated, "device_platform").is_none() {
+        updated = upsert_cookie_value(&updated, "device_platform", DEFAULT_DEVICE_PLATFORM);
+    }
+    let buvid = endpoints::app_buvid();
+    if !buvid.is_empty() && parse_cookie_value(&updated, "buvid3").is_none() {
+        updated = upsert_cookie_value(&updated, "buvid3", &buvid);
+    }
+    updated
 }
 
 pub fn parse_cookie_value(cookie_header: &str, key: &str) -> Option<String> {
@@ -216,6 +271,20 @@ mod tests {
 
         let base64_val = upsert_cookie_value(cookie, "token", "abc=123==456");
         assert_eq!(parse_cookie_value(&base64_val, "token"), Some("abc=123==456".to_string()));
+    }
+
+    #[test]
+    fn test_enrich_device_cookies_adds_missing_fields_without_overwriting() {
+        let enriched = super::enrich_device_cookies("SESSDATA=abc; appkey=custom_key");
+        assert_eq!(
+            parse_cookie_value(&enriched, "appkey"),
+            Some("custom_key".to_string())
+        );
+        assert!(parse_cookie_value(&enriched, "device_name").is_some());
+        assert_eq!(
+            parse_cookie_value(&enriched, "device_platform"),
+            Some("Windows Version: 10.0 x86_64".to_string())
+        );
     }
 }
 

@@ -14,7 +14,7 @@ use openblive_bili::avatar::{
     delete_avatar_cache, has_cached_face, refresh_avatar_cache, to_response_user,
 };
 use openblive_bili::bili::{ensure_device_identity, fetch_full_user_data};
-use openblive_bili::client::parse_cookie_value;
+use openblive_bili::client::{apply_profile_headers, parse_cookie_value, RequestProfile};
 use openblive_bili::cover_cache::{
     apply_cached_cover_to_user, has_cached_cover, refresh_cover_cache,
 };
@@ -34,11 +34,22 @@ fn to_response_user_with_cover(config_path: &std::path::Path, user: &UserRecord)
 }
 
 pub async fn get_login_qrcode(state: &AppState) -> CmdResult {
+    let ts_ms = chrono::Utc::now().timestamp_millis();
+    let ts_sec = ts_ms / 1000;
+    let go_url = format!(
+        "https://live.bilibili.com/p/html/live-pc-blink/mini-login-v2/?livehime_create_ts={ts_ms}&livehime_ts={ts_sec}"
+    );
     let value = state
         .client
-        .get_json(
+        .get_json_with_profile(
             &endpoints::passport("/x/passport-login/web/qrcode/generate"),
-            &[],
+            &[
+                ("source", "live_pc".to_string()),
+                ("go_url", go_url),
+                ("web_location", "0.0".to_string()),
+            ],
+            "",
+            RequestProfile::Web,
         )
         .await
         .map_err(|error| error.to_string())?;
@@ -65,12 +76,19 @@ pub async fn poll_login_status(
     req: PollReq,
     state: &AppState,
 ) -> CmdResult {
-    let value: serde_json::Value = state
-        .client
-        .http
-        .get(endpoints::passport("/x/passport-login/web/qrcode/poll"))
-        .header("user-agent", endpoints::http_user_agent())
-        .query(&[("qrcode_key", req.key)])
+    let poll_request = apply_profile_headers(
+        state
+            .client
+            .http
+            .get(endpoints::passport("/x/passport-login/web/qrcode/poll"))
+            .query(&[
+                ("qrcode_key", req.key.as_str()),
+                ("source", "live_pc"),
+                ("web_location", "0.0"),
+            ]),
+        RequestProfile::Web,
+    );
+    let value: serde_json::Value = poll_request
         .send()
         .await
         .map_err(|error| error.to_string())?
@@ -93,11 +111,15 @@ pub async fn poll_login_status(
 
     if let Some(auth_url) = value["data"]["url"].as_str().map(str::trim) {
         if !auth_url.is_empty() {
-            let _ = state
-                .client
-                .http
-                .get(auth_url)
-                .header("user-agent", endpoints::http_user_agent())
+            if !endpoints::is_allowed_login_redirect_url(auth_url) {
+                log::warn!("[auth][qrcode] blocked unsafe login redirect url");
+                return Err("i18n.account.error.login_redirect_blocked".into());
+            }
+            let auth_request = apply_profile_headers(
+                state.client.http.get(auth_url),
+                RequestProfile::Web,
+            );
+            let _ = auth_request
                 .send()
                 .await
                 .map_err(|error| error.to_string())?;
@@ -194,6 +216,7 @@ pub async fn poll_login_status(
         live_key: None,
         sub_session_key: None,
         stream_info: old.stream_info,
+        last_stop_live_summary: old.last_stop_live_summary,
         login_invalid: false,
         auth_fail_count: 0,
         last_auth_fail_at: 0,

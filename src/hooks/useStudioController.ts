@@ -1302,6 +1302,7 @@ export function useStudioController() {
     setLinkageStatus,
     setLiveOnlineRankData,
     retryStartLive,
+    pushTopNotice,
   });
 
   return {

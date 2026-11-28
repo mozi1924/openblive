@@ -5,6 +5,7 @@ import { formatDateTime } from "./formatters";
 import { useDashboardData } from "./useDashboardData";
 import { DashboardEmptyState } from "./components/DashboardEmptyState";
 import { HistoricalTrendPanel } from "./components/HistoricalTrendPanel";
+import { LastStopSummaryPanel } from "./components/LastStopSummaryPanel";
 import { LatestSessionPanel } from "./components/LatestSessionPanel";
 import { OverviewRadarPanel } from "./components/OverviewRadarPanel";
 
@@ -65,7 +66,9 @@ export function DashboardTab({
 
   if (
     !activeSnapshot ||
-    (activeSnapshot.sessions.length === 0 && activeSnapshot.overview.length === 0)
+    (activeSnapshot.sessions.length === 0 &&
+      activeSnapshot.overview.length === 0 &&
+      !activeSnapshot.last_stop_live)
   ) {
     return (
       <DashboardEmptyState
@@ -91,6 +94,10 @@ export function DashboardTab({
           ) : null}
         </div>
       </div>
+
+      {activeSnapshot.last_stop_live ? (
+        <LastStopSummaryPanel locale={locale} summary={activeSnapshot.last_stop_live} />
+      ) : null}
 
       <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.25fr)]">
         <OverviewRadarPanel locale={locale} metrics={activeSnapshot.overview} />

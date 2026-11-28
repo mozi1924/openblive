@@ -1,19 +1,23 @@
-use super::common::error_message;
+use super::client_version::resolve_live_client_version;
+use super::common::{error_message, live_platform};
 use super::profile::{
-    apply_profile_state_from_remote, cover_review_from_audit_status, normalize_cover_url,
-    split_tags,
+    apply_profile_state_from_remote, cover_review_from_audit_status, merge_remote_recent_areas,
+    normalize_cover_url, split_tags,
 };
 use super::session::{
     apply_room_area_to_session, apply_room_status_to_session, mark_session_sync_state,
 };
+use crate::state::AppState;
+use openblive_bili::bili::livehime_sign;
+use openblive_bili::client::RequestProfile;
 use openblive_core::config::save_config;
 use openblive_core::constants::CmdResult;
 use openblive_bili::cover_cache::{ensure_cover_data_url, load_cached_cover_data_url};
 use openblive_core::endpoints;
-use openblive_core::models::SessionState;
+use openblive_core::models::{SessionState, StopLiveSummaryRecord};
 use openblive_core::response::wrap_ok;
-use crate::state::AppState;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 pub(crate) async fn fetch_room_info_by_room_id(
     state: &AppState,
@@ -35,6 +39,60 @@ pub(crate) async fn fetch_room_info_by_room_id(
         return Err(error_message(&value, "i18n.live.error.sync_status_failed"));
     }
     Ok(value["data"].clone())
+}
+
+async fn fetch_remote_recent_areas(
+    state: &AppState,
+    room_id: &str,
+    cookie_header: &str,
+) -> Vec<(String, String)> {
+    let room_id = room_id.trim();
+    if room_id.is_empty() || cookie_header.trim().is_empty() {
+        return Vec::new();
+    }
+    let (version, build, _) = resolve_live_client_version(state, false).await;
+    let ts = chrono::Utc::now().timestamp().to_string();
+    let mut base = BTreeMap::new();
+    base.insert("roomid".into(), room_id.to_string());
+    let signed = livehime_sign(&base, true, &version, build, &live_platform(), &ts);
+    let pairs = signed
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect::<Vec<_>>();
+
+    let Ok(value) = state
+        .client
+        .get_json_with_profile(
+            &endpoints::live_api("/room/v1/Area/getMyChooseArea"),
+            &pairs,
+            cookie_header,
+            RequestProfile::App,
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    if value["code"].as_i64().unwrap_or(-1) != 0 {
+        return Vec::new();
+    }
+
+    value["data"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let parent = item["parent_name"].as_str().unwrap_or("").trim();
+                    let child = item["name"].as_str().unwrap_or("").trim();
+                    if parent.is_empty() || child.is_empty() {
+                        None
+                    } else {
+                        Some((parent.to_string(), child.to_string()))
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) async fn fetch_pre_live_info(
@@ -133,51 +191,102 @@ pub async fn sync_live_status_runtime(state: &AppState) -> SessionState {
         }
     };
 
-    let mut runtime = state.runtime.lock().await;
-    let mut need_save = false;
-    if runtime.config.current_uid.as_deref() == Some(&uid) {
-        apply_room_status_to_session(&mut runtime.session, &room_info);
-        mark_session_sync_state(&mut runtime.session, false, None);
-        if runtime.session.is_live {
-            if let Some(uid_key) = runtime.config.current_uid.clone() {
-                if let Some(user) = runtime.config.users.get(&uid_key) {
-                    if runtime.session.stream_info.is_none() {
-                        runtime.session.stream_info = user.stream_info.clone();
+    let mut pending_remote_stop_seed: Option<(String, String, StopLiveSummaryRecord)> = None;
+    let session_snapshot = {
+        let mut runtime = state.runtime.lock().await;
+        let mut need_save = false;
+        if runtime.config.current_uid.as_deref() == Some(&uid) {
+            let was_live = runtime.session.is_live;
+            let prev_live_key = runtime.session.live_key.clone();
+            let prev_live_time = runtime.session.live_time.clone();
+            apply_room_status_to_session(&mut runtime.session, &room_info);
+            mark_session_sync_state(&mut runtime.session, false, None);
+            if runtime.session.is_live {
+                if let Some(uid_key) = runtime.config.current_uid.clone() {
+                    if let Some(user) = runtime.config.users.get(&uid_key) {
+                        if runtime.session.stream_info.is_none() {
+                            runtime.session.stream_info = user.stream_info.clone();
+                        }
                     }
                 }
-            }
-        } else {
-            runtime.session.stream_info = None;
-            if let Some(uid_key) = runtime.config.current_uid.clone() {
-                if let Some(user) = runtime.config.users.get_mut(&uid_key) {
-                    if user.live_key.is_some() || user.sub_session_key.is_some() || user.stream_info.is_some() {
-                        user.live_key = None;
-                        user.sub_session_key = None;
-                        user.stream_info = None;
-                        need_save = true;
+            } else {
+                runtime.session.stream_info = None;
+                if let Some(uid_key) = runtime.config.current_uid.clone() {
+                    if let Some(user) = runtime.config.users.get_mut(&uid_key) {
+                        let fallback_key = prev_live_key
+                            .or_else(|| user.live_key.clone())
+                            .unwrap_or_default();
+                        if was_live
+                            && super::flow::should_replace_stop_summary(
+                                user.last_stop_live_summary.as_ref(),
+                                &fallback_key,
+                                "remote_stop",
+                            )
+                        {
+                            let summary = StopLiveSummaryRecord {
+                                live_key: fallback_key,
+                                title: user.last_title.clone(),
+                                start_time: super::flow::parse_live_time_ts(&prev_live_time),
+                                end_time: chrono::Utc::now().timestamp(),
+                                end_reason: "remote_stop".to_string(),
+                                cut_off_reason: None,
+                                stats: None,
+                            };
+                            user.last_stop_live_summary = Some(summary.clone());
+                            pending_remote_stop_seed =
+                                Some((uid_key.clone(), user.cookie.clone(), summary));
+                            need_save = true;
+                        }
+                        if user.live_key.is_some()
+                            || user.sub_session_key.is_some()
+                            || user.stream_info.is_some()
+                        {
+                            user.live_key = None;
+                            user.sub_session_key = None;
+                            user.stream_info = None;
+                            need_save = true;
+                        }
                     }
                 }
             }
         }
-    }
-    if let Some(room_id_long) = room_info["room_id"].as_i64() {
-        let room_id_text = room_id_long.to_string();
-        if runtime.config.current_uid.as_deref() == Some(&uid) && runtime.session.room_id != room_id_text {
-            runtime.session.room_id = room_id_text.clone();
-            need_save = true;
-        }
-        if let Some(user) = runtime.config.users.get_mut(&uid) {
-            if user.room_id != room_id_text {
-                user.room_id = room_id_text;
+        if let Some(room_id_long) = room_info["room_id"].as_i64() {
+            let room_id_text = room_id_long.to_string();
+            if runtime.config.current_uid.as_deref() == Some(&uid)
+                && runtime.session.room_id != room_id_text
+            {
+                runtime.session.room_id = room_id_text.clone();
                 need_save = true;
             }
+            if let Some(user) = runtime.config.users.get_mut(&uid) {
+                if user.room_id != room_id_text {
+                    user.room_id = room_id_text;
+                    need_save = true;
+                }
+            }
         }
-    }
-    if need_save {
-        save_config(&state.config_path, &runtime.config, &state.master_key);
+        if need_save {
+            save_config(&state.config_path, &runtime.config, &state.master_key);
+        }
+
+        runtime.session.clone()
+    };
+
+    if let Some((ended_uid, ended_cookie, summary)) = pending_remote_stop_seed {
+        let state_clone = state.clone();
+        tokio::spawn(async move {
+            super::flow::finalize_stop_summary_with_seed(
+                None,
+                state_clone,
+                ended_uid,
+                ended_cookie,
+                summary,
+            )
+            .await;
+        });
     }
 
-    runtime.session.clone()
+    session_snapshot
 }
 
 pub async fn sync_live_status(state: &AppState) -> CmdResult {
@@ -269,6 +378,8 @@ pub async fn sync_live_room_profile_runtime(state: &AppState, accept_remote: boo
                 ensure_cover_data_url(&state.client, &state.config_path, &remote_cover)
                     .await
                     .unwrap_or_default();
+            let remote_recent_areas =
+                fetch_remote_recent_areas(&state, &room_id, &user.cookie).await;
             let cover_review = cover_review_from_audit_status(
                 pre_live
                     .as_ref()
@@ -301,6 +412,9 @@ pub async fn sync_live_room_profile_runtime(state: &AppState, accept_remote: boo
                 }
                 current.last_cover_asset = remote_cover_asset.clone();
                 current.last_room_news = room_news.clone();
+                if !remote_recent_areas.is_empty() {
+                    merge_remote_recent_areas(current, &remote_recent_areas);
+                }
             }
             if runtime.config.current_uid.as_deref() == Some(&uid) {
                 runtime.session.current_area_id = area_id;

@@ -2,7 +2,10 @@ use std::net::IpAddr;
 use std::sync::{OnceLock, RwLock};
 use url::Url;
 
-use crate::constants::{DEFAULT_APP_KEY, DEFAULT_APP_SEC, DEFAULT_LIVE_PLATFORM};
+use crate::constants::{
+    DEFAULT_APP_KEY, DEFAULT_APP_SEC, DEFAULT_LIVEHIME_BUILD, DEFAULT_LIVEHIME_VERSION,
+    DEFAULT_LIVE_PLATFORM,
+};
 
 const DEFAULT_HOST_WWW: &str = "www.bilibili.com";
 const DEFAULT_HOST_API: &str = "api.bilibili.com";
@@ -30,6 +33,9 @@ struct RuntimeOverrides {
     livehime_version_override: String,
     livehime_build_override: String,
     live_platform: String,
+    app_buvid: String,
+    live_client_version: String,
+    live_client_build: u64,
 }
 
 fn runtime_overrides() -> &'static RwLock<RuntimeOverrides> {
@@ -245,6 +251,20 @@ pub fn set_runtime_overrides_from_config(cfg: &crate::models::PersistConfig) {
         guard.livehime_version_override = cfg.livehime_version_override.clone();
         guard.livehime_build_override = cfg.livehime_build_override.clone();
         guard.live_platform = cfg.live_platform.clone();
+        guard.app_buvid = cfg.app_buvid.clone();
+        guard.live_client_version = cfg.live_client_version.clone();
+        guard.live_client_build = cfg.live_client_build;
+    }
+}
+
+pub fn set_live_client_identity(version: &str, build: u64) {
+    if let Ok(mut guard) = runtime_overrides().write() {
+        if !version.trim().is_empty() {
+            guard.live_client_version = version.trim().to_string();
+        }
+        if build > 0 {
+            guard.live_client_build = build;
+        }
     }
 }
 
@@ -318,6 +338,102 @@ pub fn live_platform() -> String {
     with_runtime(|cfg| resolve_live_platform(&cfg.live_platform))
 }
 
+pub fn app_buvid() -> String {
+    with_runtime(|cfg| cfg.app_buvid.trim().to_string())
+}
+
+pub fn effective_livehime_version_and_build() -> (String, u64) {
+    let override_version = livehime_version_override();
+    let override_build = livehime_build_override();
+    let (runtime_version, runtime_build) = with_runtime(|cfg| {
+        (
+            cfg.live_client_version.trim().to_string(),
+            cfg.live_client_build,
+        )
+    });
+
+    let version = if !override_version.trim().is_empty() {
+        override_version
+    } else if !runtime_version.is_empty() {
+        runtime_version
+    } else {
+        DEFAULT_LIVEHIME_VERSION.to_string()
+    };
+
+    let build = override_build
+        .or_else(|| (runtime_build > 0).then_some(runtime_build))
+        .unwrap_or(DEFAULT_LIVEHIME_BUILD);
+
+    (version, build)
+}
+
+pub fn livehime_app_user_agent() -> String {
+    let (version, build) = effective_livehime_version_and_build();
+    format!("LiveHime/{version} os/Windows pc_app/livehime build/{build} osVer/10.0_x86_64")
+}
+
+pub fn livehime_web_user_agent() -> String {
+    let custom = with_runtime(|cfg| cfg.http_user_agent.trim().to_string());
+    if !custom.is_empty() {
+        return custom;
+    }
+    if let Ok(env_ua) = std::env::var("OPENBLIVE_HTTP_USER_AGENT") {
+        let trimmed = env_ua.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    let (_, build) = effective_livehime_version_and_build();
+    format!("{} pc_app/livehime build/{build}", generate_system_http_user_agent())
+}
+
+pub fn device_name() -> String {
+    let raw = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let sanitized: String = raw
+        .trim()
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+        .take(48)
+        .collect();
+    if sanitized.is_empty() {
+        "DESKTOP-LIVE".to_string()
+    } else {
+        sanitized
+    }
+}
+
+pub fn is_allowed_login_redirect_url(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return false;
+    }
+
+    let configured_origins = [base_passport(), base_www(), base_api(), base_live_web()];
+    for origin in configured_origins {
+        if let Ok(base) = Url::parse(&origin) {
+            if base.scheme() == url.scheme()
+                && base.host_str() == url.host_str()
+                && base.port_or_known_default() == url.port_or_known_default()
+            {
+                return true;
+            }
+        }
+    }
+
+    if url.scheme() != "https" || url.port_or_known_default() != Some(443) {
+        return false;
+    }
+
+    matches!(
+        url.host_str(),
+        Some("passport.bilibili.com") | Some("passport.biligame.com")
+    )
+}
+
 pub fn danmu_default_wss_port() -> u64 {
     static VALUE: OnceLock<u64> = OnceLock::new();
     *VALUE.get_or_init(|| {
@@ -363,4 +479,44 @@ pub fn live_web_origin() -> String {
 
 pub fn www_origin() -> String {
     www("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        is_allowed_login_redirect_url, livehime_app_user_agent, livehime_web_user_agent,
+    };
+
+    #[test]
+    fn generates_livehime_user_agents() {
+        let app_ua = livehime_app_user_agent();
+        assert!(app_ua.starts_with("LiveHime/"));
+        assert!(app_ua.contains("pc_app/livehime build/"));
+
+        let web_ua = livehime_web_user_agent();
+        assert!(web_ua.contains("Mozilla/5.0"));
+        assert!(web_ua.contains("pc_app/livehime build/"));
+    }
+
+    #[test]
+    fn validates_login_redirect_urls() {
+        assert!(is_allowed_login_redirect_url(
+            "https://passport.bilibili.com/x/passport-login/web/login?token=abc"
+        ));
+        assert!(is_allowed_login_redirect_url(
+            "https://passport.biligame.com/x/passport-login/web/login"
+        ));
+        assert!(!is_allowed_login_redirect_url(
+            "http://passport.bilibili.com/x/passport-login/web/login"
+        ));
+        assert!(!is_allowed_login_redirect_url(
+            "https://evil.example.com/steal"
+        ));
+        assert!(!is_allowed_login_redirect_url(
+            "https://user:pass@passport.bilibili.com/login"
+        ));
+        assert!(!is_allowed_login_redirect_url(
+            "https://passport.bilibili.com/login#frag"
+        ));
+    }
 }

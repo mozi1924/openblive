@@ -30,6 +30,9 @@ export const backendZhCN: Record<string, string> = {
   "i18n.live.error.update_tags_add_failed": "新增标签失败",
   "i18n.live.error.update_tags_remove_failed": "删除标签失败",
   "i18n.live.error.start_live_failed": "开播失败",
+  "i18n.live.error.srt_unavailable": "未获取到可用的 SRT 推流线路，已取消本次开播",
+  "i18n.live.error.fetch_time_shift_failed": "获取推流延迟失败",
+  "i18n.live.error.update_time_shift_failed": "更新推流延迟失败",
   "i18n.live.error.obs_stream_context_missing": "未获取到推流地址或推流密钥，无法执行 OBS WS 联动",
   "i18n.live.error.start_linkage_failed_with_rollback": "开播联动失败，已尝试回滚开播状态",
   "i18n.live.error.stop_live_failed": "停播失败",
@@ -128,6 +131,7 @@ export const backendZhCN: Record<string, string> = {
   "i18n.account.error.cookie_refresh_retry_failed": "Cookie 需要刷新但刷新失败",
   "i18n.account.error.fetch_user_info_failed": "获取用户信息失败",
   "i18n.account.error.login_uid_missing": "登录成功但未获取到有效 UID，请重试扫码登录",
+  "i18n.account.error.login_redirect_blocked": "已拦截不安全的登录跳转地址",
   "i18n.account.error.account_not_found": "账户不存在",
   "i18n.account.error.account_login_invalid": "该账号登录已失效，请重新扫码登录",
   "i18n.account.user.unknown_name": "未知用户",
@@ -155,6 +159,7 @@ export const backendEnUS: Record<string, string> = {
   "i18n.account.error.fetch_user_info_failed": "Failed to fetch user info",
   "i18n.account.error.login_uid_missing":
     "Login succeeded but no valid UID obtained, please try scanning QR code again",
+  "i18n.account.error.login_redirect_blocked": "Blocked unsafe login redirect URL",
   "i18n.account.error.account_not_found": "Account not found",
   "i18n.account.error.account_login_invalid": "Account session is invalid, please log in again",
   "i18n.account.user.unknown_name": "Unknown user",
@@ -187,6 +192,9 @@ export const backendEnUS: Record<string, string> = {
   "i18n.live.error.update_tags_add_failed": "Failed to add tag",
   "i18n.live.error.update_tags_remove_failed": "Failed to remove tag",
   "i18n.live.error.start_live_failed": "Failed to start live",
+  "i18n.live.error.srt_unavailable": "No available SRT stream endpoint returned; live start was cancelled",
+  "i18n.live.error.fetch_time_shift_failed": "Failed to fetch stream time-shift delay",
+  "i18n.live.error.update_time_shift_failed": "Failed to update stream time-shift delay",
   "i18n.live.error.obs_stream_context_missing":
     "Stream URL or stream code is missing, OBS WS linkage cannot be executed",
   "i18n.live.error.start_linkage_failed_with_rollback":

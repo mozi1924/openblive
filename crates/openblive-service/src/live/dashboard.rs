@@ -1,10 +1,12 @@
 use super::common::{error_message, is_auth_invalid_code, mark_current_user_login_invalid};
 use super::session::resolve_current_auth_context;
-use openblive_core::constants::CmdResult;
-use openblive_core::endpoints;
-use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use chrono::{FixedOffset, TimeZone};
+use futures_util::future::join_all;
+use openblive_core::constants::CmdResult;
+use openblive_core::endpoints;
+use openblive_core::models::StopLiveSummaryRecord;
+use openblive_core::response::wrap_ok;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -74,6 +76,7 @@ pub struct LiveDashboardSnapshot {
     overview: Vec<LiveOverviewMetric>,
     sessions: Vec<LiveSessionSummary>,
     latest_session: Option<LiveSessionDetail>,
+    last_stop_live: Option<StopLiveSummaryRecord>,
     fetched_at: i64,
 }
 
@@ -111,21 +114,29 @@ enum DashboardFetchError {
 }
 
 pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
-    let (uid, _room_id, _csrf, cookie) = {
+    let (uid, _room_id, _csrf, cookie, last_stop_live) = {
         let runtime = state.runtime.lock().await;
-        resolve_current_auth_context(&runtime)?
+        let (uid, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
+        let last_stop_live = runtime
+            .config
+            .users
+            .get(&uid)
+            .and_then(|user| user.last_stop_live_summary.clone());
+        (uid, room_id, csrf, cookie, last_stop_live)
     };
     if cookie.trim().is_empty() {
         return Err("i18n.account.error.local_credential_empty".into());
     }
 
-    let overview_result = fetch_overview(&state, &cookie).await;
-    let replay_result = fetch_replay_list(&state, &cookie).await;
+    let (overview_result, replay_result) = tokio::join!(
+        fetch_overview(state, &cookie),
+        fetch_replay_list(state, &cookie)
+    );
 
     let overview = match overview_result {
         Ok(metrics) => metrics,
         Err(DashboardFetchError::Auth { reason }) => {
-            mark_current_user_login_invalid(&state, &reason).await;
+            mark_current_user_login_invalid(state, &reason).await;
             return Err("i18n.common.login_expired_relogin".into());
         }
         Err(DashboardFetchError::Recoverable(_)) => Vec::new(),
@@ -134,26 +145,52 @@ pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
     let replay_items = match replay_result {
         Ok(items) => items,
         Err(DashboardFetchError::Auth { reason }) => {
-            mark_current_user_login_invalid(&state, &reason).await;
+            mark_current_user_login_invalid(state, &reason).await;
             return Err("i18n.common.login_expired_relogin".into());
         }
         Err(DashboardFetchError::Recoverable(message)) => {
-            if overview.is_empty() {
+            if overview.is_empty() && last_stop_live.is_none() {
                 return Err(message);
             }
             Vec::new()
         }
     };
 
+    let stats_futures = replay_items
+        .iter()
+        .map(|replay| fetch_stop_live_data(state, &cookie, &replay.live_key));
+
+    let first_summary_for_detail = replay_items.first().map(|replay| {
+        let canonical_duration = canonical_session_duration(replay);
+        LiveSessionSummary {
+            live_key: replay.live_key.clone(),
+            title: replay.title.clone(),
+            cover: replay.cover.clone(),
+            start_time: replay.start_time,
+            end_time: replay.end_time,
+            duration: canonical_duration,
+            platform: replay.platform.clone(),
+            room_id: replay.room_id,
+            stats: None,
+        }
+    });
+
+    let detail_fut = async {
+        match first_summary_for_detail.as_ref() {
+            Some(summary) => Some(fetch_session_detail(state, &cookie, summary).await),
+            None => None,
+        }
+    };
+
+    let (stats_results, first_detail_result) = tokio::join!(join_all(stats_futures), detail_fut);
+
     let mut sessions = Vec::with_capacity(replay_items.len());
-    let mut latest_session = None;
-    for (index, replay) in replay_items.into_iter().enumerate() {
+    for (replay, stop_live_result) in replay_items.into_iter().zip(stats_results.into_iter()) {
         let canonical_duration = canonical_session_duration(&replay);
-        let stop_live_result = fetch_stop_live_data(&state, &cookie, &replay.live_key).await;
         let mut stats = match stop_live_result {
             Ok(stats) => Some(stats),
             Err(DashboardFetchError::Auth { reason }) => {
-                mark_current_user_login_invalid(&state, &reason).await;
+                mark_current_user_login_invalid(state, &reason).await;
                 return Err("i18n.common.login_expired_relogin".into());
             }
             Err(DashboardFetchError::Recoverable(_)) => None,
@@ -162,8 +199,8 @@ pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
             entry.live_time = display_live_time(entry.live_time, canonical_duration);
         }
 
-        let summary = LiveSessionSummary {
-            live_key: replay.live_key.clone(),
+        sessions.push(LiveSessionSummary {
+            live_key: replay.live_key,
             title: replay.title,
             cover: replay.cover,
             start_time: replay.start_time,
@@ -172,38 +209,51 @@ pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
             platform: replay.platform,
             room_id: replay.room_id,
             stats,
-        };
-
-        if index == 0 {
-            latest_session = match fetch_session_detail(&state, &cookie, &summary).await {
-                Ok(detail) => Some(detail),
-                Err(DashboardFetchError::Auth { reason }) => {
-                    mark_current_user_login_invalid(&state, &reason).await;
-                    return Err("i18n.common.login_expired_relogin".into());
-                }
-                Err(DashboardFetchError::Recoverable(_)) => Some(LiveSessionDetail {
-                    summary: summary.clone(),
-                    session_data: Vec::new(),
-                    highlights: Vec::new(),
-                    max_danmaku_ts: None,
-                    max_pcu_ts: None,
-                    max_value: None,
-                }),
-            };
-        }
-
-        sessions.push(summary);
+        });
     }
+
+    let latest_session = match (sessions.first(), first_detail_result) {
+        (Some(first_summary), Some(Ok(mut detail))) => {
+            detail.summary = first_summary.clone();
+            Some(detail)
+        }
+        (Some(_), Some(Err(DashboardFetchError::Auth { reason }))) => {
+            mark_current_user_login_invalid(state, &reason).await;
+            return Err("i18n.common.login_expired_relogin".into());
+        }
+        (Some(first_summary), _) => Some(LiveSessionDetail {
+            summary: first_summary.clone(),
+            session_data: Vec::new(),
+            highlights: Vec::new(),
+            max_danmaku_ts: None,
+            max_pcu_ts: None,
+            max_value: None,
+        }),
+        (None, _) => None,
+    };
 
     let snapshot = LiveDashboardSnapshot {
         current_uid: uid,
         overview,
         sessions,
         latest_session,
+        last_stop_live,
         fetched_at: chrono::Utc::now().timestamp(),
     };
 
     Ok(wrap_ok(serde_json::to_value(snapshot).unwrap()))
+}
+
+pub(crate) async fn fetch_stop_live_stats_value(
+    state: &AppState,
+    cookie: &str,
+    live_key: &str,
+) -> Option<Value> {
+    if live_key.trim().is_empty() || cookie.trim().is_empty() {
+        return None;
+    }
+    let stats = fetch_stop_live_data(state, cookie, live_key).await.ok()?;
+    serde_json::to_value(stats).ok()
 }
 
 async fn fetch_overview(

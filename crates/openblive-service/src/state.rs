@@ -1,5 +1,6 @@
+use openblive_bili::bili::generate_app_buvid;
 use openblive_bili::client::BiliClient;
-use openblive_core::config::{config_path, load_config};
+use openblive_core::config::{config_path, load_config, save_config};
 use openblive_core::crypto::get_or_create_master_key;
 use openblive_core::endpoints;
 use openblive_core::models::{PersistConfig, SessionState};
@@ -80,7 +81,11 @@ pub fn restore_session_from_current(runtime: &mut RuntimeState, client: &BiliCli
 pub fn bootstrap_app_state() -> AppState {
     let path = config_path();
     let master_key = get_or_create_master_key().expect("failed to load/create local master key");
-    let cfg = load_config(&path, &master_key);
+    let mut cfg = load_config(&path, &master_key);
+    if cfg.app_buvid.trim().is_empty() {
+        cfg.app_buvid = generate_app_buvid();
+        save_config(&path, &cfg, &master_key);
+    }
     endpoints::set_runtime_overrides_from_config(&cfg);
     let client = BiliClient::new();
     let mut runtime = RuntimeState {

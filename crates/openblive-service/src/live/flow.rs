@@ -1,14 +1,15 @@
-use super::client_version::inject_live_client_identity;
+use super::client_version::{refresh_live_client_version_inner, resolve_live_client_version};
 use super::common::{
     clear_user_auth_flags, error_message, is_auth_invalid_code, live_platform,
     mark_current_user_login_invalid,
 };
+use super::dashboard::fetch_stop_live_stats_value;
 use super::danmu::start_danmu_monitor_inner;
 use super::linkage::{
     apply_command_template, build_command_template_context, build_primary_push_fallback_context,
     empty_command_template_context, normalize_live_control_mode, obs_ws_start_stream,
-    obs_ws_stop_stream, spawn_shell_command, spawn_shell_command_checked,
-    rewrite_stream_server_host,
+    obs_ws_stop_stream, rewrite_stream_server_host, spawn_shell_command,
+    spawn_shell_command_checked,
 };
 use super::profile::push_recent_area;
 use super::profile_sync::sync_live_status_runtime;
@@ -16,20 +17,25 @@ use super::session::{
     apply_live_session_identity, clear_live_session_identity, resolve_current_auth_context,
 };
 use super::stream::{collect_stream_endpoints, select_primary_endpoint};
-use openblive_bili::bili::app_sign;
+use crate::state::AppState;
+use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
+use chrono::{FixedOffset, NaiveDateTime, TimeZone};
+use openblive_bili::bili::livehime_sign;
+use openblive_bili::client::RequestProfile;
 use openblive_core::config::save_config;
 use openblive_core::constants::CmdResult;
 use openblive_core::endpoints;
+use openblive_core::host::RuntimeHost;
 use openblive_core::live_status::{
     is_live_or_round_status, resolve_live_status, LIVE_STATUS_LIVE, LIVE_STATUS_OFFLINE,
 };
+use openblive_core::models::StopLiveSummaryRecord;
 use openblive_core::response::wrap_ok;
-use crate::state::AppState;
-use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
 use serde_json::json;
 use std::collections::BTreeMap;
-use openblive_core::host::RuntimeHost;
 use std::sync::Arc;
+
+const SPEED_TEST_BUILD: &str = "7120300";
 
 async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
     let local_ts = chrono::Utc::now().timestamp().to_string();
@@ -49,35 +55,273 @@ async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
         .unwrap_or(local_ts)
 }
 
+async fn fetch_srt_recommendation_ip(
+    state: &AppState,
+    cookie: &str,
+    room_id: &str,
+    area: u64,
+) -> Option<String> {
+    let params = [
+        ("room_id", room_id.to_string()),
+        ("platform", live_platform()),
+        ("build", SPEED_TEST_BUILD.to_string()),
+        ("area_v2_id", area.to_string()),
+        ("free_tab", "0".to_string()),
+    ];
+    let response = match state
+        .client
+        .get_json_with_profile(
+            &endpoints::live_api("/xlive/app-blink/v1/upStreamConfig/GetUpStreamSpeedTestInfo"),
+            &params,
+            cookie,
+            RequestProfile::App,
+        )
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => {
+            log::warn!("[live][srt] speed test request failed: {error}");
+            return None;
+        }
+    };
+
+    if response["code"].as_i64().unwrap_or(-1) != 0 {
+        log::warn!(
+            "[live][srt] speed test api error: code={}, msg={}",
+            response["code"].as_i64().unwrap_or(-1),
+            error_message(&response, "")
+        );
+        return None;
+    }
+
+    response["data"]["nodes"]
+        .as_array()
+        .and_then(|nodes| {
+            nodes.iter().find_map(|node| {
+                let protocol = node["protocol"].as_str().unwrap_or("").trim();
+                let ip = node["ip"].as_str().unwrap_or("").trim();
+                let addr = node["addr"].as_str().unwrap_or("").trim();
+                if (protocol.eq_ignore_ascii_case("srt")
+                    || protocol.eq_ignore_ascii_case("rtmpsrt"))
+                    && !ip.is_empty()
+                    && addr.to_ascii_lowercase().starts_with("rtmpsrt://")
+                {
+                    Some(ip.to_string())
+                } else {
+                    None
+                }
+            })
+        })
+}
+
+async fn build_signed_stop_live_form(
+    state: &AppState,
+    room_id: &str,
+    csrf: &str,
+) -> BTreeMap<String, String> {
+    let (version, build, _) = resolve_live_client_version(state, false).await;
+    let ts = chrono::Utc::now().timestamp().to_string();
+    let mut base = BTreeMap::new();
+    base.insert("room_id".into(), room_id.to_string());
+    let mut form = livehime_sign(&base, true, &version, build, &live_platform(), &ts);
+    form.insert("csrf".into(), csrf.to_string());
+    form.insert("csrf_token".into(), csrf.to_string());
+    form
+}
+
+fn spawn_report_face_recognition(
+    state: &AppState,
+    cookie: String,
+    csrf: String,
+    room_id: String,
+    area: u64,
+    auth_code: i64,
+    message: String,
+) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let (version, build, _) = resolve_live_client_version(&state, false).await;
+        let ts = chrono::Utc::now().timestamp().to_string();
+        let mut params = BTreeMap::new();
+        params.insert("area_v2_id".into(), area.to_string());
+        params.insert("csrf".into(), csrf.clone());
+        params.insert("csrf_token".into(), csrf);
+        params.insert("face_auth_code".into(), auth_code.to_string());
+        params.insert("face_auth_message".into(), message);
+        params.insert("room_id".into(), room_id);
+        params.insert("scene".into(), "startLive".to_string());
+        let signed = livehime_sign(&params, true, &version, build, &live_platform(), &ts);
+        if let Err(error) = state
+            .client
+            .post_form_with_profile(
+                &endpoints::live_api("/xlive/app-blink/v1/preLive/ReportFaceRecognition"),
+                &signed,
+                &cookie,
+                RequestProfile::App,
+            )
+            .await
+        {
+            log::warn!("[live][face_auth] ReportFaceRecognition failed: {error}");
+        }
+    });
+}
+
+fn spawn_face_auth_v1_poller(
+    host: Arc<dyn RuntimeHost>,
+    state: &AppState,
+    cookie: String,
+    csrf: String,
+    room_id: String,
+) {
+    let client = state.client.clone();
+    tokio::spawn(async move {
+        let url = endpoints::live_api("/xlive/app-blink/v1/preLive/IsUserIdentifiedByFaceAuth");
+        let start_time = std::time::Instant::now();
+        let mut verified = false;
+
+        while start_time.elapsed().as_secs() < 120 {
+            let mut params = BTreeMap::new();
+            params.insert("room_id".to_string(), room_id.clone());
+            params.insert("face_auth_code".to_string(), "60024".to_string());
+            params.insert("csrf".to_string(), csrf.clone());
+            params.insert("csrf_token".to_string(), csrf.clone());
+            params.insert("visit_id".to_string(), String::new());
+
+            match client
+                .post_form_with_profile(&url, &params, &cookie, RequestProfile::App)
+                .await
+            {
+                Ok(resp) => {
+                    if resp["data"]["is_identified"].as_bool().unwrap_or(false) {
+                        verified = true;
+                        break;
+                    }
+                }
+                Err(error) => {
+                    log::warn!("[live][face_auth] IsUserIdentifiedByFaceAuth poll failed: {error}");
+                }
+            }
+            tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+        }
+
+        if verified {
+            log::info!("[live][face_auth] V1 face verification succeeded");
+            emit_studio_state_event(
+                host.as_ref(),
+                "live.face_auth_success",
+                "is_user_identified_by_face_auth",
+                json!({ "ok": true, "auth_type": 60024 }),
+            );
+        } else {
+            log::info!("[live][face_auth] V1 face verification timed out");
+            emit_studio_state_event(
+                host.as_ref(),
+                "live.face_auth_failed",
+                "is_user_identified_by_face_auth",
+                json!({ "ok": false, "auth_type": 60024, "reason": "timeout" }),
+            );
+        }
+    });
+}
+
+fn spawn_report_live_data(
+    state: &AppState,
+    cookie: String,
+    csrf: String,
+    uid: String,
+    title: String,
+    cover_url: String,
+) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let (version, build, _) = resolve_live_client_version(&state, false).await;
+        let ts = chrono::Utc::now().timestamp().to_string();
+        let platform = live_platform();
+        let mut query_base = BTreeMap::new();
+        query_base.insert("csrf".into(), csrf.clone());
+        query_base.insert("csrf_token".into(), csrf);
+        let signed_query = livehime_sign(&query_base, true, &version, build, &platform, &ts);
+        let Ok(query_str) = serde_urlencoded::to_string(&signed_query) else {
+            return;
+        };
+        let url = format!(
+            "{}?{query_str}",
+            endpoints::live_api("/xlive/app-blink/v1/report/ReportData")
+        );
+
+        let mut report_data = BTreeMap::new();
+        report_data.insert("broad_type".into(), "0".into());
+        report_data.insert("cover".into(), cover_url);
+        report_data.insert(
+            "ctime".into(),
+            chrono::Local::now().format("%Y/%m/%d %H:%M:%S").to_string(),
+        );
+        report_data.insert(
+            "definition".into(),
+            r#"{"code_rate":"3000","frame_rate":"60","resolution_ratio":"1920x1080"}"#.into(),
+        );
+        report_data.insert("is_obs".into(), "0".into());
+        report_data.insert("is_simple".into(), "1".into());
+        report_data.insert("platform".into(), platform);
+        report_data.insert("ruid".into(), uid);
+        report_data.insert("screen_status".into(), "1".into());
+        report_data.insert("title".into(), title);
+        report_data.insert("type_status".into(), "1".into());
+        report_data.insert("version".into(), version);
+
+        if let Err(error) = state
+            .client
+            .post_form_with_profile(&url, &report_data, &cookie, RequestProfile::App)
+            .await
+        {
+            log::warn!("[live][report] ReportData failed: {error}");
+        }
+    });
+}
+
 async fn request_start_live(
     state: &AppState,
     cookie: &str,
     room_id: &str,
     csrf: &str,
     area: u64,
+    prefer_protocol: &str,
     force_refresh_identity: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<(serde_json::Value, String, u64), String> {
     let ts = resolve_start_live_ts(state, cookie).await;
+    let (version, build, _) = resolve_live_client_version(state, force_refresh_identity).await;
+    let platform = live_platform();
+
     let mut form = BTreeMap::new();
     form.insert("room_id".into(), room_id.to_string());
-    form.insert("platform".into(), live_platform());
     form.insert("area_v2".into(), area.to_string());
     form.insert("backup_stream".into(), "0".into());
+    form.insert("type".into(), "2".into());
     form.insert("csrf_token".into(), csrf.to_string());
     form.insert("csrf".into(), csrf.to_string());
-    inject_live_client_identity(state, &mut form, force_refresh_identity).await;
-    form.insert("ts".into(), ts);
-    let form = app_sign(&form);
 
-    state
+    if matches!(
+        prefer_protocol.trim().to_ascii_lowercase().as_str(),
+        "srt_fallback_rtmp" | "srt_only"
+    ) {
+        if let Some(ip) = fetch_srt_recommendation_ip(state, cookie, room_id, area).await {
+            form.insert("recommend_protocol".into(), "srt".to_string());
+            form.insert("recommend_ip".into(), ip);
+        }
+    }
+
+    let signed = livehime_sign(&form, true, &version, build, &platform, &ts);
+    let response = state
         .client
-        .post_form_with_cookie(
+        .post_form_with_profile(
             &endpoints::live_api("/room/v1/Room/startLive"),
-            &form,
+            &signed,
             cookie,
+            RequestProfile::App,
         )
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok((response, version, build))
 }
 
 fn override_stream_addr(original_addr: &str, custom: &str) -> String {
@@ -93,11 +337,27 @@ fn override_stream_addr(original_addr: &str, custom: &str) -> String {
 }
 
 pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppState) -> CmdResult {
-    let (room_id, csrf, mut cookie, area) = {
+    let (uid_str, room_id, csrf, mut cookie, area, prefer_protocol, report_title, report_cover) = {
         let runtime = state.runtime.lock().await;
-        let (_uid, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
+        let (uid, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
         let area = runtime.session.current_area_id.unwrap_or(235);
-        (room_id, csrf, cookie, area)
+        let prefer_protocol = runtime.config.prefer_stream_protocol.clone();
+        let (report_title, report_cover) = runtime
+            .config
+            .users
+            .get(&uid)
+            .map(|user| (user.last_title.clone(), user.last_cover.clone()))
+            .unwrap_or_default();
+        (
+            uid,
+            room_id,
+            csrf,
+            cookie,
+            area,
+            prefer_protocol,
+            report_title,
+            report_cover,
+        )
     };
     if room_id.is_empty() {
         return Err("i18n.live.error.room_id_missing".into());
@@ -113,26 +373,53 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
 
     let room_id_for_rollback = room_id.clone();
     let csrf_for_rollback = csrf.clone();
-    let response_first = request_start_live(state, &cookie, &room_id, &csrf, area, false).await?;
-    let mut response = response_first.clone();
+    let (mut response, used_version, used_build) =
+        request_start_live(state, &cookie, &room_id, &csrf, area, &prefer_protocol, false).await?;
     let mut code = response["code"].as_i64().unwrap_or(-1);
     if matches!(code, 60024 | 60043) {
-        let response_retry =
-            request_start_live(state, &cookie, &room_id, &csrf, area, true).await?;
-        let retry_code = response_retry["code"].as_i64().unwrap_or(-1);
-        if retry_code == 0 {
-            response = response_retry;
-            code = 0;
-        } else {
-            response = response_retry;
-            code = retry_code;
+        if let Ok((new_version, new_build)) = refresh_live_client_version_inner(state).await {
+            if new_version != used_version || new_build != used_build {
+                let (response_retry, _, _) = request_start_live(
+                    state,
+                    &cookie,
+                    &room_id,
+                    &csrf,
+                    area,
+                    &prefer_protocol,
+                    false,
+                )
+                .await?;
+                response = response_retry;
+                code = response["code"].as_i64().unwrap_or(-1);
+            }
         }
     }
     if code == 60024 {
         let qr = response["data"]["qr"].as_str().unwrap_or("").to_string();
+        let msg = error_message(&response, "face_auth_60024");
+        spawn_report_face_recognition(
+            state,
+            cookie.clone(),
+            csrf.clone(),
+            room_id.clone(),
+            area,
+            60024,
+            msg,
+        );
+        spawn_face_auth_v1_poller(Arc::clone(host), state, cookie, csrf, room_id);
         return Ok(json!({ "code": 60024, "msg": "i18n.live.face_auth_required", "qr": qr }));
     }
     if code == 60043 {
+        let msg = error_message(&response, "face_auth_60043");
+        spawn_report_face_recognition(
+            state,
+            cookie.clone(),
+            csrf.clone(),
+            room_id.clone(),
+            area,
+            60043,
+            msg,
+        );
         let v_voucher = response["data"]["risk_extra"]["v_voucher"]
             .as_str()
             .unwrap_or("")
@@ -145,10 +432,11 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
 
         let reg_response = state
             .client
-            .post_form_with_cookie(
-                "https://api.bilibili.com/x/gaia-vgate/v2/register",
+            .post_form_with_profile(
+                &endpoints::api("/x/gaia-vgate/v2/register"),
                 &reg_form,
                 &cookie,
+                RequestProfile::Web,
             )
             .await
             .map_err(|e| format!("v2 register request failed: {}", e))?;
@@ -186,9 +474,9 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
         let host_handle = Arc::clone(host);
 
         tokio::spawn(async move {
-            let url = "https://api.bilibili.com/x/gaia-vgate/v2/validatePreCheck";
+            let url = endpoints::api("/x/gaia-vgate/v2/validatePreCheck");
             let start_time = std::time::Instant::now();
-            let mut verified = false;
+            let mut outcome_status: i64 = 0;
 
             while start_time.elapsed().as_secs() < 120 {
                 let mut params = BTreeMap::new();
@@ -196,11 +484,18 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
                 params.insert("dm_track".to_string(), openblive_bili::captcha::gen_dm_track());
                 params.insert("csrf".to_string(), csrf_clone.clone());
 
-                match client_clone.post_form_with_cookie(url, &params, &cookie_clone).await {
+                match client_clone
+                    .post_form_with_profile(&url, &params, &cookie_clone, RequestProfile::Web)
+                    .await
+                {
                     Ok(resp) => {
                         if let Some(status) = resp["data"]["status"].as_i64() {
                             if status == 1 {
-                                verified = true;
+                                outcome_status = 1;
+                                break;
+                            }
+                            if status >= 2 {
+                                outcome_status = status;
                                 break;
                             }
                         }
@@ -212,16 +507,27 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
                 tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
             }
 
-            if verified {
+            if outcome_status == 1 {
                 log::info!("Face verification succeeded!");
                 emit_studio_state_event(
                     host_handle.as_ref(),
                     "live.face_auth_success",
                     "validate_pre_check",
-                    json!({ "ok": true }),
+                    json!({ "ok": true, "auth_type": 60043 }),
                 );
             } else {
-                log::info!("Face verification timed out or failed.");
+                log::info!("Face verification timed out or failed: status={outcome_status}");
+                emit_studio_state_event(
+                    host_handle.as_ref(),
+                    "live.face_auth_failed",
+                    "validate_pre_check",
+                    json!({
+                        "ok": false,
+                        "auth_type": 60043,
+                        "status": outcome_status,
+                        "reason": if outcome_status >= 2 { "failed_or_expired" } else { "timeout" }
+                    }),
+                );
             }
         });
 
@@ -257,11 +563,27 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
     let mut endpoints = collect_stream_endpoints(stream_data);
     if force_custom_push_url && !custom_push_url.trim().is_empty() {
         for ep in &mut endpoints {
-            ep.addr = override_stream_addr(&ep.addr, &custom_push_url);
-            ep.full_url = format!("{}{}", ep.addr, ep.code);
+            if ep.protocol == "rtmp" {
+                ep.addr = override_stream_addr(&ep.addr, &custom_push_url);
+                ep.full_url = format!("{}{}", ep.addr, ep.code);
+            }
         }
     }
-    let primary = select_primary_endpoint(&endpoints);
+    let (primary, srt_fallback_used) = select_primary_endpoint(&endpoints, &prefer_protocol);
+    if prefer_protocol.trim().eq_ignore_ascii_case("srt_only") && primary.is_none() {
+        let rollback_form =
+            build_signed_stop_live_form(state, &room_id_for_rollback, &csrf_for_rollback).await;
+        let _ = state
+            .client
+            .post_form_with_profile(
+                &endpoints::live_api("/room/v1/Room/stopLive"),
+                &rollback_form,
+                &cookie,
+                RequestProfile::App,
+            )
+            .await;
+        return Err("i18n.live.error.srt_unavailable".into());
+    }
     let primary_context = primary
         .as_ref()
         .map(build_command_template_context)
@@ -337,17 +659,15 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
     };
 
     if let Err(link_error) = linkage_result {
-        let mut rollback_form = BTreeMap::new();
-        rollback_form.insert("room_id".into(), room_id_for_rollback);
-        rollback_form.insert("platform".into(), live_platform());
-        rollback_form.insert("csrf".into(), csrf_for_rollback.clone());
-        rollback_form.insert("csrf_token".into(), csrf_for_rollback);
+        let rollback_form =
+            build_signed_stop_live_form(state, &room_id_for_rollback, &csrf_for_rollback).await;
         let _ = state
             .client
-            .post_form_with_cookie(
+            .post_form_with_profile(
                 &endpoints::live_api("/room/v1/Room/stopLive"),
                 &rollback_form,
                 &cookie,
+                RequestProfile::App,
             )
             .await;
         return Err(format!(
@@ -355,12 +675,24 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
         ));
     }
 
+    spawn_report_live_data(
+        state,
+        cookie.clone(),
+        csrf.clone(),
+        uid_str,
+        report_title,
+        report_cover,
+    );
+
     let live_key = stream_data["live_key"].as_str();
     let sub_session_key = stream_data["sub_session_key"].as_str();
 
     let mut runtime = state.runtime.lock().await;
     runtime.session.is_live = true;
     runtime.session.live_status = Some(LIVE_STATUS_LIVE);
+    if runtime.session.live_time.trim().is_empty() {
+        runtime.session.live_time = chrono::Utc::now().timestamp().to_string();
+    }
     apply_live_session_identity(&mut runtime.session, live_key, sub_session_key);
     let session_live_key = runtime.session.live_key.clone();
     let session_sub_session_key = runtime.session.sub_session_key.clone();
@@ -401,6 +733,7 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
         "protocols": stream_data["protocols"],
         "endpoints": endpoints,
         "primary_protocol": primary.as_ref().map(|item| item.protocol.clone()).unwrap_or_default(),
+        "srt_fallback_used": srt_fallback_used,
         "live_key": stream_data["live_key"],
         "sub_session_key": stream_data["sub_session_key"],
         "status": stream_data["status"],
@@ -486,6 +819,180 @@ async fn preflight_update_pre_live_info(state: &AppState) -> Result<serde_json::
     }))
 }
 
+pub(crate) fn parse_live_time_ts(raw: &str) -> i64 {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    if let Ok(ts) = trimmed.parse::<i64>() {
+        if ts > 0 {
+            return ts;
+        }
+    }
+    if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S") {
+        if let Some(offset) = FixedOffset::east_opt(8 * 3600) {
+            if let Some(dt) = offset.from_local_datetime(&naive).single() {
+                return dt.timestamp();
+            }
+        }
+    }
+    0
+}
+
+pub(crate) fn should_replace_stop_summary(
+    existing: Option<&StopLiveSummaryRecord>,
+    new_live_key: &str,
+    new_end_reason: &str,
+) -> bool {
+    let Some(prev) = existing else {
+        return true;
+    };
+    if !new_live_key.is_empty() && !prev.live_key.is_empty() && prev.live_key != new_live_key {
+        return true;
+    }
+    if prev.end_reason == "manual" && new_end_reason != "manual" {
+        return false;
+    }
+    if prev.end_reason == "cut_off" && new_end_reason == "remote_stop" {
+        return false;
+    }
+    if prev.end_reason == "remote_stop" && new_end_reason == "cut_off" {
+        return true;
+    }
+    if prev.end_reason == new_end_reason
+        && !new_live_key.is_empty()
+        && prev.live_key == new_live_key
+        && prev.stats.is_some()
+    {
+        return false;
+    }
+    true
+}
+
+pub(crate) async fn finalize_stop_summary_with_seed(
+    host: Option<Arc<dyn RuntimeHost>>,
+    state: AppState,
+    uid: String,
+    cookie: String,
+    mut summary: StopLiveSummaryRecord,
+) {
+    if summary.stats.is_none() && !summary.live_key.trim().is_empty() && !cookie.trim().is_empty()
+    {
+        summary.stats = fetch_stop_live_stats_value(&state, &cookie, &summary.live_key).await;
+        let mut runtime = state.runtime.lock().await;
+        if let Some(user) = runtime.config.users.get_mut(&uid) {
+            let should_update = user
+                .last_stop_live_summary
+                .as_ref()
+                .map(|cur| {
+                    cur.live_key == summary.live_key && cur.end_reason == summary.end_reason
+                })
+                .unwrap_or(true);
+            if should_update {
+                user.last_stop_live_summary = Some(summary.clone());
+                save_config(&state.config_path, &runtime.config, &state.master_key);
+            }
+        }
+    }
+
+    if let Some(host_ref) = host {
+        let payload = serde_json::to_value(&summary).unwrap_or_else(|_| json!({}));
+        if summary.end_reason == "cut_off" {
+            emit_studio_state_event(
+                host_ref.as_ref(),
+                "live.cut_off",
+                "live_ended",
+                payload.clone(),
+            );
+        }
+        emit_studio_state_event(
+            host_ref.as_ref(),
+            "live.stopped_summary",
+            "live_ended",
+            payload,
+        );
+        emit_runtime_snapshot(host_ref.as_ref(), &state, "live.stopped_summary").await;
+        host_ref.refresh_tray();
+    }
+}
+
+pub(crate) async fn record_live_ended_event(
+    host: Option<Arc<dyn RuntimeHost>>,
+    state: &AppState,
+    end_reason: &str,
+    cut_off_reason: Option<String>,
+    require_currently_live: bool,
+) {
+    let seed = {
+        let mut runtime = state.runtime.lock().await;
+        let Some(uid) = runtime.config.current_uid.clone() else {
+            return;
+        };
+        if require_currently_live && !runtime.session.is_live && end_reason != "cut_off" {
+            return;
+        }
+        let session_live_key = runtime.session.live_key.clone();
+        let session_live_time = runtime.session.live_time.clone();
+        let Some(user) = runtime.config.users.get_mut(&uid) else {
+            return;
+        };
+        let existing = user.last_stop_live_summary.clone();
+        let mut live_key = session_live_key
+            .or_else(|| user.live_key.clone())
+            .unwrap_or_default();
+        if live_key.is_empty() {
+            if let Some(prev) = existing.as_ref() {
+                if end_reason == "cut_off" && prev.end_reason == "remote_stop" {
+                    live_key = prev.live_key.clone();
+                }
+            }
+        }
+        if !should_replace_stop_summary(existing.as_ref(), &live_key, end_reason) {
+            return;
+        }
+        let mut start_time = parse_live_time_ts(&session_live_time);
+        let mut end_time = chrono::Utc::now().timestamp();
+        let mut inherited_stats = None;
+        if let Some(prev) = existing.as_ref() {
+            if prev.live_key == live_key
+                && prev.end_reason == "remote_stop"
+                && end_reason == "cut_off"
+            {
+                if start_time == 0 {
+                    start_time = prev.start_time;
+                }
+                if prev.end_time > 0 {
+                    end_time = prev.end_time;
+                }
+                inherited_stats = prev.stats.clone();
+            }
+        }
+        let summary = StopLiveSummaryRecord {
+            live_key,
+            title: user.last_title.clone(),
+            start_time,
+            end_time,
+            end_reason: end_reason.to_string(),
+            cut_off_reason,
+            stats: inherited_stats,
+        };
+        let cookie = user.cookie.clone();
+        user.live_key = None;
+        user.sub_session_key = None;
+        user.stream_info = None;
+        user.last_stop_live_summary = Some(summary.clone());
+
+        runtime.session.is_live = false;
+        runtime.session.live_status = Some(LIVE_STATUS_OFFLINE);
+        runtime.session.stream_info = None;
+        clear_live_session_identity(&mut runtime.session);
+        save_config(&state.config_path, &runtime.config, &state.master_key);
+        (uid, cookie, summary)
+    };
+
+    finalize_stop_summary_with_seed(host, state.clone(), seed.0, seed.1, seed.2).await;
+}
+
 pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
     let (room_id, csrf, cookie, expected_live_key, expected_sub_session_key) = {
         let runtime = state.runtime.lock().await;
@@ -507,18 +1014,15 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
     if cookie.trim().is_empty() {
         return Err("i18n.account.error.local_credential_empty".into());
     }
-    let mut form = BTreeMap::new();
-    form.insert("room_id".into(), room_id);
-    form.insert("platform".into(), live_platform());
-    form.insert("csrf".into(), csrf.clone());
-    form.insert("csrf_token".into(), csrf);
+    let form = build_signed_stop_live_form(state, &room_id, &csrf).await;
 
     let value = state
         .client
-        .post_form_with_cookie(
+        .post_form_with_profile(
             &endpoints::live_api("/room/v1/Room/stopLive"),
             &form,
             &cookie,
+            RequestProfile::App,
         )
         .await
         .map_err(|error| error.to_string())?;
@@ -555,57 +1059,106 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             .filter(|item| !item.is_empty())
             .map(|item| item.to_string());
 
-        let mut runtime = state.runtime.lock().await;
-        let current_live_key = runtime.session.live_key.clone();
-        let current_sub_session_key = runtime.session.sub_session_key.clone();
-        let response_session_consistent =
-            match (&expected_sub_session_key, &response_sub_session_key) {
-                (Some(expected), Some(actual)) => expected == actual,
-                _ => true,
-            };
-        let same_session = current_live_key == expected_live_key
-            && current_sub_session_key == expected_sub_session_key
-            && response_session_consistent;
-        if !same_session {
-            let has_expected_identity = expected_live_key.as_deref().is_some()
-                || expected_sub_session_key.as_deref().is_some();
-            let mut reclaimed_user_count = 0usize;
-            if has_expected_identity {
-                for user in runtime.config.users.values_mut() {
-                    if user.live_key.as_deref() == expected_live_key.as_deref()
-                        && user.sub_session_key.as_deref() == expected_sub_session_key.as_deref()
-                    {
-                        user.live_key = None;
-                        user.sub_session_key = None;
-                        reclaimed_user_count += 1;
+        let (ended_uid, ended_title, ended_live_key, ended_start_time, end_time) = {
+            let mut runtime = state.runtime.lock().await;
+            let current_live_key = runtime.session.live_key.clone();
+            let current_sub_session_key = runtime.session.sub_session_key.clone();
+            let response_session_consistent =
+                match (&expected_sub_session_key, &response_sub_session_key) {
+                    (Some(expected), Some(actual)) => expected == actual,
+                    _ => true,
+                };
+            let same_session = current_live_key == expected_live_key
+                && current_sub_session_key == expected_sub_session_key
+                && response_session_consistent;
+            if !same_session {
+                let has_expected_identity = expected_live_key.as_deref().is_some()
+                    || expected_sub_session_key.as_deref().is_some();
+                let mut reclaimed_user_count = 0usize;
+                if has_expected_identity {
+                    for user in runtime.config.users.values_mut() {
+                        if user.live_key.as_deref() == expected_live_key.as_deref()
+                            && user.sub_session_key.as_deref()
+                                == expected_sub_session_key.as_deref()
+                        {
+                            user.live_key = None;
+                            user.sub_session_key = None;
+                            reclaimed_user_count += 1;
+                        }
                     }
                 }
+                if reclaimed_user_count > 0 {
+                    save_config(&state.config_path, &runtime.config, &state.master_key);
+                }
+                log::info!(
+                    "[live][stop] session identity changed during stop, skip local session override, reclaimed_user_count={reclaimed_user_count}"
+                );
+                return Ok(wrap_ok(json!({
+                    "session_consistent": false,
+                    "reclaimed_user_count": reclaimed_user_count
+                })));
             }
-            if reclaimed_user_count > 0 {
-                save_config(&state.config_path, &runtime.config, &state.master_key);
-            }
-            log::info!(
-                "[live][stop] session identity changed during stop, skip local session override, reclaimed_user_count={reclaimed_user_count}"
-            );
-            return Ok(wrap_ok(json!({
-                "session_consistent": false,
-                "reclaimed_user_count": reclaimed_user_count
-            })));
-        }
-        runtime.session.is_live = false;
-        runtime.session.live_status = Some(LIVE_STATUS_OFFLINE);
-        runtime.session.stream_info = None;
-        clear_live_session_identity(&mut runtime.session);
-        if let Some(uid) = runtime.config.current_uid.clone() {
-            if let Some(user) = runtime.config.users.get_mut(&uid) {
+
+            let ended_live_key = current_live_key
+                .or_else(|| {
+                    runtime
+                        .config
+                        .current_uid
+                        .as_ref()
+                        .and_then(|uid| runtime.config.users.get(uid))
+                        .and_then(|user| user.live_key.clone())
+                })
+                .unwrap_or_default();
+            let ended_start_time = parse_live_time_ts(&runtime.session.live_time);
+            let end_time = chrono::Utc::now().timestamp();
+            let ended_uid = runtime.config.current_uid.clone().unwrap_or_default();
+            let mut ended_title = String::new();
+
+            runtime.session.is_live = false;
+            runtime.session.live_status = Some(LIVE_STATUS_OFFLINE);
+            runtime.session.stream_info = None;
+            clear_live_session_identity(&mut runtime.session);
+            if let Some(user) = runtime.config.users.get_mut(&ended_uid) {
                 clear_user_auth_flags(user);
+                ended_title = user.last_title.clone();
                 user.live_key = None;
                 user.sub_session_key = None;
                 user.stream_info = None;
+                user.last_stop_live_summary = Some(StopLiveSummaryRecord {
+                    live_key: ended_live_key.clone(),
+                    title: ended_title.clone(),
+                    start_time: ended_start_time,
+                    end_time,
+                    end_reason: "manual".to_string(),
+                    cut_off_reason: None,
+                    stats: None,
+                });
+            }
+            save_config(&state.config_path, &runtime.config, &state.master_key);
+            (ended_uid, ended_title, ended_live_key, ended_start_time, end_time)
+        };
+
+        let stats = fetch_stop_live_stats_value(state, &cookie, &ended_live_key).await;
+        let stop_summary = StopLiveSummaryRecord {
+            live_key: ended_live_key.clone(),
+            title: ended_title,
+            start_time: ended_start_time,
+            end_time,
+            end_reason: "manual".to_string(),
+            cut_off_reason: None,
+            stats,
+        };
+        if !ended_uid.is_empty() && stop_summary.stats.is_some() {
+            let mut runtime = state.runtime.lock().await;
+            if let Some(user) = runtime.config.users.get_mut(&ended_uid) {
+                user.last_stop_live_summary = Some(stop_summary.clone());
+                save_config(&state.config_path, &runtime.config, &state.master_key);
             }
         }
-        save_config(&state.config_path, &runtime.config, &state.master_key);
-        Ok(wrap_ok(json!({ "session_consistent": true })))
+        Ok(wrap_ok(json!({
+            "session_consistent": true,
+            "stop_summary": stop_summary
+        })))
     } else {
         if is_auth_invalid_code(code) {
             mark_current_user_login_invalid(
@@ -757,12 +1310,20 @@ pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState)
         return Ok(response);
     }
 
+    let stop_summary = stop_result["data"]["stop_summary"].clone();
     let response = wrap_ok(json!({
         "live_stopped": true,
         "danmu_monitor_stopped": false,
         "danmu_monitor_msg": "",
-        "session_consistent": true
+        "session_consistent": true,
+        "stop_summary": stop_summary
     }));
+    emit_studio_state_event(
+        host.as_ref(),
+        "live.stopped_summary",
+        "stop_live_flow_inner",
+        stop_result["data"]["stop_summary"].clone(),
+    );
     emit_studio_state_event(
         host.as_ref(),
         "live.flow",
@@ -778,4 +1339,43 @@ pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState)
     emit_runtime_snapshot(host.as_ref(), state, "stop_live_flow_inner").await;
     host.refresh_tray();
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_live_time_ts, should_replace_stop_summary};
+    use openblive_core::models::StopLiveSummaryRecord;
+
+    #[test]
+    fn parses_live_time_timestamps_and_datetime_strings() {
+        assert_eq!(parse_live_time_ts("1700000000"), 1700000000);
+        assert_eq!(parse_live_time_ts("2023-11-15 06:13:20"), 1700000000);
+        assert_eq!(parse_live_time_ts(""), 0);
+        assert_eq!(parse_live_time_ts("invalid"), 0);
+    }
+
+    #[test]
+    fn stop_summary_replacement_respects_precedence() {
+        let manual = StopLiveSummaryRecord {
+            live_key: "k1".into(),
+            end_reason: "manual".into(),
+            ..Default::default()
+        };
+        assert!(!should_replace_stop_summary(Some(&manual), "k1", "remote_stop"));
+        assert!(should_replace_stop_summary(Some(&manual), "k2", "remote_stop"));
+
+        let remote = StopLiveSummaryRecord {
+            live_key: "k1".into(),
+            end_reason: "remote_stop".into(),
+            ..Default::default()
+        };
+        assert!(should_replace_stop_summary(Some(&remote), "k1", "cut_off"));
+
+        let cut_off = StopLiveSummaryRecord {
+            live_key: "k1".into(),
+            end_reason: "cut_off".into(),
+            ..Default::default()
+        };
+        assert!(!should_replace_stop_summary(Some(&cut_off), "k1", "remote_stop"));
+    }
 }

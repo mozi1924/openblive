@@ -194,6 +194,14 @@ fn apply_app_config_value(
         "live_platform" => {
             runtime.config.live_platform = value.as_str().unwrap_or("").trim().to_string();
         }
+        "prefer_stream_protocol" => {
+            let mode = value.as_str().unwrap_or("rtmp").trim().to_ascii_lowercase();
+            runtime.config.prefer_stream_protocol = match mode.as_str() {
+                "srt_fallback_rtmp" => "srt_fallback_rtmp".to_string(),
+                "srt_only" => "srt_only".to_string(),
+                _ => "rtmp".to_string(),
+            };
+        }
         "filter_entry_effect" => {
             runtime.config.filter_entry_effect = value.as_bool().unwrap_or(true);
         }

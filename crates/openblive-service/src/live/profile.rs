@@ -74,6 +74,29 @@ pub(crate) fn push_recent_area(user: &mut UserRecord, parent: &str, child: &str)
     }
 }
 
+pub(crate) fn merge_remote_recent_areas(user: &mut UserRecord, remote_areas: &[(String, String)]) {
+    for (parent, child) in remote_areas {
+        if user.recent_areas.len() >= RECENT_AREAS_LIMIT {
+            break;
+        }
+        let parent = parent.trim();
+        let child = child.trim();
+        if parent.is_empty() || child.is_empty() {
+            continue;
+        }
+        let exists = user
+            .recent_areas
+            .iter()
+            .any(|item| item.parent == parent && item.child == child);
+        if !exists {
+            user.recent_areas.push(RecentArea {
+                parent: parent.to_string(),
+                child: child.to_string(),
+            });
+        }
+    }
+}
+
 pub(crate) fn apply_profile_state_from_remote(
     user: &mut UserRecord,
     title: &str,

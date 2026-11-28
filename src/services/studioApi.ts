@@ -31,6 +31,7 @@ import {
   LiveRoomProfile,
   Resp,
   Session,
+  StreamTimeShiftInfo,
   StudioStateEvent,
   UpdateAreaResp,
   UpdateLiveCoverResp,
@@ -131,6 +132,11 @@ export const studioApi = {
     invokeCommand<RemoveLiveTagResp>("remove_live_tag", { req: { tag } }),
   startLiveFlow: () => invokeCommand<LiveFlowResp>("start_live_flow"),
   stopLiveFlow: () => invokeCommand<LiveFlowResp>("stop_live_flow"),
+  getStreamTimeShift: () => invokeCommand<StreamTimeShiftInfo>("get_stream_time_shift"),
+  setStreamTimeShift: (timeShift: number) =>
+    invokeCommand<{ time_shift: number }>("set_stream_time_shift", {
+      req: { time_shift: timeShift },
+    }),
   startDanmuMonitor: () => invokeCommand("start_danmu_monitor"),
   stopDanmuMonitor: () => invokeCommand("stop_danmu_monitor"),
   getRecentDanmu: () => invokeCommand<DanmuMsg[]>("get_recent_danmu"),

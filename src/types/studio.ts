@@ -67,6 +67,7 @@ export type AppConfig = {
   livehime_version_override: string;
   livehime_build_override: string;
   live_platform: string;
+  prefer_stream_protocol?: "rtmp" | "srt_fallback_rtmp" | "srt_only";
   filter_entry_effect: boolean;
   filter_enter_msg: boolean;
   filter_guard_status: boolean;
@@ -214,6 +215,7 @@ export type StreamInfo = {
   endpoints?: StreamEndpoint[];
   protocols?: unknown[];
   primary_protocol?: string;
+  srt_fallback_used?: boolean;
   live_key?: string;
   sub_session_key?: string;
   status?: string;
@@ -230,6 +232,13 @@ export type LiveFlowResp = {
   danmu_monitor_stopped?: boolean;
   session_consistent?: boolean;
   recent_areas?: RecentArea[];
+  stop_summary?: StopLiveSummaryRecord | null;
+};
+
+export type StreamTimeShiftInfo = {
+  time_shift: number;
+  min_time_shift: number;
+  max_time_shift: number;
 };
 
 export type StreamEndpoint = {
@@ -612,11 +621,30 @@ export type LiveSessionDetail = {
   max_value?: number | null;
 };
 
+export type StopLiveSummaryRecord = {
+  live_key: string;
+  title: string;
+  start_time: number;
+  end_time: number;
+  end_reason: "manual" | "cut_off" | "remote_stop" | "unknown" | string;
+  cut_off_reason?: string | null;
+  stats?: {
+    live_time?: number;
+    add_fans?: number;
+    revenue?: number;
+    new_fans_club?: number;
+    danmu_num?: number;
+    max_online?: number;
+    watched_count?: number;
+  } | null;
+};
+
 export type LiveDashboardSnapshot = {
   current_uid: string;
   overview: LiveOverviewMetric[];
   sessions: LiveSessionSummary[];
   latest_session?: LiveSessionDetail | null;
+  last_stop_live?: StopLiveSummaryRecord | null;
   fetched_at: number;
 };
 

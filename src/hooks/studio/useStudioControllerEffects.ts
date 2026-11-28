@@ -7,6 +7,8 @@ import { resolveSessionLiveState } from "../../utils/liveStatus";
 import { clearLiveStreamInfoCache, readLiveStreamInfoCache } from "../../utils/liveStreamCache";
 import { normalizeCoverValue, tagsToKey } from "./controllerHelpers";
 import { useTauriEvent } from "../useTauriEvent";
+import { invalidateDashboardCache } from "../../features/dashboard/useDashboardData";
+import type { TopNoticeTone } from "../../types/topNotice";
 
 type UseStudioControllerEffectsParams = {
   cover: string;
@@ -54,6 +56,7 @@ type UseStudioControllerEffectsParams = {
   setLiveOnlineRankData: Dispatch<SetStateAction<import("../../types/studio").LiveOnlineRankData | null>>;
   pendingLiveFlowHintSkipRef: MutableRefObject<"start" | "stop" | null>;
   retryStartLive?: () => Promise<void>;
+  pushTopNotice?: (payload: { text: string; tone: TopNoticeTone }) => void;
 };
 
 const QR_LOGIN_POLL_INTERVAL_MS = 2000;
@@ -104,6 +107,7 @@ export function useStudioControllerEffects({
   setLinkageStatus,
   setLiveOnlineRankData,
   retryStartLive,
+  pushTopNotice,
 }: UseStudioControllerEffectsParams) {
   useEffect(() => {
     const normalizedCover = normalizeCoverValue(cover);
@@ -321,6 +325,37 @@ export function useStudioControllerEffects({
       }
       case "live.face_auth_success": {
         void retryStartLive?.();
+        break;
+      }
+      case "live.face_auth_failed": {
+        const msg = t(localeSetting, "ui.ctrl.face_auth_failed");
+        append(msg);
+        pushTopNotice?.({ text: msg, tone: "error" });
+        break;
+      }
+      case "live.cut_off": {
+        const rawReason = String(event.data?.cut_off_reason || "").trim();
+        const reason = rawReason
+          ? resolveBackendMessage(rawReason, localeSetting)
+          : t(localeSetting, "ui.dashboard.last_stop.reason.cut_off");
+        const msg = tf(localeSetting, "ui.ctrl.live_cut_off", { reason });
+        append(msg);
+        pushTopNotice?.({ text: msg, tone: "error" });
+        invalidateDashboardCache(currentUserUid);
+        break;
+      }
+      case "live.stopped_summary": {
+        const endReason = String(event.data?.end_reason || "unknown");
+        const reasonKey =
+          endReason === "manual" || endReason === "cut_off" || endReason === "remote_stop"
+            ? `ui.dashboard.last_stop.reason.${endReason}`
+            : "ui.dashboard.last_stop.reason.unknown";
+        append(
+          tf(localeSetting, "ui.ctrl.live_stopped_summary", {
+            reason: t(localeSetting, reasonKey),
+          }),
+        );
+        invalidateDashboardCache(currentUserUid);
         break;
       }
       case "live.preflight": {

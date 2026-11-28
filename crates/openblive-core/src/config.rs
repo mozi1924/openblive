@@ -3,11 +3,12 @@ use crate::models::{
     default_custom_push_url, default_danmu_overlay_enabled, default_danmu_overlay_opacity,
     default_filter_entry_effect, default_filter_guard_status, default_force_custom_push_url,
     default_hide_dock_on_minimize, default_live_control_mode, default_locale, default_min_to_tray,
-    default_obs_ws_url, default_tts_device, default_tts_enabled, default_tts_pitch, default_tts_rate,
-    default_tts_read_danmu, default_tts_read_gift, default_tts_read_interact, default_tts_read_superchat,
-    default_tts_voice, default_tts_volume, default_ws_server_bypass_token_for_loopback,
-    default_ws_server_listen_addr, sync_live_profile_state_defaults, LiveProfileState,
-    PersistConfig, RecentArea, UserRecord,
+    default_obs_ws_url, default_prefer_stream_protocol, default_tts_device, default_tts_enabled,
+    default_tts_pitch, default_tts_rate, default_tts_read_danmu, default_tts_read_gift,
+    default_tts_read_interact, default_tts_read_superchat, default_tts_voice, default_tts_volume,
+    default_ws_server_bypass_token_for_loopback, default_ws_server_listen_addr,
+    sync_live_profile_state_defaults, LiveProfileState, PersistConfig, RecentArea,
+    StopLiveSummaryRecord, UserRecord,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -116,6 +117,10 @@ struct AppSettingsFile {
     livehime_build_override: String,
     #[serde(default)]
     live_platform: String,
+    #[serde(default)]
+    app_buvid: String,
+    #[serde(default = "default_prefer_stream_protocol")]
+    prefer_stream_protocol: String,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -174,6 +179,8 @@ struct LiveUserCacheFile {
     live_profile_state: LiveProfileState,
     #[serde(default)]
     stream_info: Option<serde_json::Value>,
+    #[serde(default)]
+    last_stop_live_summary: Option<StopLiveSummaryRecord>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -381,6 +388,8 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
         cfg.livehime_version_override = app_file.livehime_version_override;
         cfg.livehime_build_override = app_file.livehime_build_override;
         cfg.live_platform = app_file.live_platform;
+        cfg.app_buvid = app_file.app_buvid;
+        cfg.prefer_stream_protocol = app_file.prefer_stream_protocol;
         cfg.filter_entry_effect = app_file.filter_entry_effect;
         cfg.filter_enter_msg = app_file.filter_enter_msg;
         cfg.filter_guard_status = app_file.filter_guard_status;
@@ -453,6 +462,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
                 user.recent_areas = cache.recent_areas;
                 user.live_profile_state = cache.live_profile_state;
                 user.stream_info = cache.stream_info;
+                user.last_stop_live_summary = cache.last_stop_live_summary;
             }
         }
     }
@@ -555,6 +565,8 @@ pub fn save_config(path: &Path, cfg: &PersistConfig, key: &[u8; 32]) {
         livehime_version_override: cfg.livehime_version_override.clone(),
         livehime_build_override: cfg.livehime_build_override.clone(),
         live_platform: cfg.live_platform.clone(),
+        app_buvid: cfg.app_buvid.clone(),
+        prefer_stream_protocol: cfg.prefer_stream_protocol.clone(),
         filter_entry_effect: cfg.filter_entry_effect,
         filter_enter_msg: cfg.filter_enter_msg,
         filter_guard_status: cfg.filter_guard_status,
@@ -641,6 +653,7 @@ pub fn save_config(path: &Path, cfg: &PersistConfig, key: &[u8; 32]) {
                 recent_areas: user.recent_areas.clone(),
                 live_profile_state: user.live_profile_state.clone(),
                 stream_info: user.stream_info.clone(),
+                last_stop_live_summary: user.last_stop_live_summary.clone(),
             },
         );
     }

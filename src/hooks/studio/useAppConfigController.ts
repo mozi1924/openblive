@@ -35,6 +35,7 @@ const MANUAL_SAVE_APP_CONFIG_KEYS = [
   "livehime_version_override",
   "livehime_build_override",
   "live_platform",
+  "prefer_stream_protocol",
   "tts_enabled",
   "tts_voice",
   "tts_rate",

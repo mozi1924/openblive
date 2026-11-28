@@ -14,11 +14,11 @@ use commands::{
     get_version, hide_danmu_overlay, load_saved_config, logout, poll_login_status, push_app_log,
     refresh_current_user, refresh_live_client_version, refresh_tray_menu, remove_black_user,
     remove_live_tag, remove_room_admin, remove_silent_user, render_qrcode, reveal_main_window,
-    send_danmu, set_app_config, set_app_configs, set_danmu_overlay_pinned, show_danmu_overlay,
-    start_danmu_monitor, start_live_flow, stop_danmu_monitor, stop_live_flow, stop_tts_speech,
-    switch_account, sync_live_room_profile, sync_live_status, terminate_live_vote,
+    send_danmu, set_app_config, set_app_configs, set_danmu_overlay_pinned, set_stream_time_shift,
+    show_danmu_overlay, start_danmu_monitor, start_live_flow, stop_danmu_monitor, stop_live_flow,
+    stop_tts_speech, switch_account, sync_live_room_profile, sync_live_status, terminate_live_vote,
     test_tts_speech, update_area, update_live_cover, update_live_tags, update_room_news,
-    update_title, upload_live_cover, upload_live_cover_file,
+    update_title, upload_live_cover, upload_live_cover_file, get_stream_time_shift,
 };
 use host::{runtime_host, TauriRuntimeHost};
 use openblive_service::state::AppState;
@@ -218,6 +218,8 @@ pub fn run() {
             stop_live_flow,
             start_danmu_monitor,
             stop_danmu_monitor,
+            get_stream_time_shift,
+            set_stream_time_shift,
             send_danmu,
             get_live_emoticons,
             get_live_dashboard_snapshot,

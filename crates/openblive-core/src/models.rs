@@ -140,6 +140,25 @@ pub struct RecentArea {
     pub child: String,
 }
 
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StopLiveSummaryRecord {
+    #[serde(default)]
+    pub live_key: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub start_time: i64,
+    #[serde(default)]
+    pub end_time: i64,
+    /// "manual" | "cut_off" | "remote_stop" | "unknown"
+    #[serde(default)]
+    pub end_reason: String,
+    #[serde(default)]
+    pub cut_off_reason: Option<String>,
+    #[serde(default)]
+    pub stats: Option<serde_json::Value>,
+}
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct UserRecord {
     pub uid: String,
@@ -187,6 +206,8 @@ pub struct UserRecord {
     pub sub_session_key: Option<String>,
     #[serde(default)]
     pub stream_info: Option<serde_json::Value>,
+    #[serde(default)]
+    pub last_stop_live_summary: Option<StopLiveSummaryRecord>,
     #[serde(default)]
     pub login_invalid: bool,
     #[serde(default)]
@@ -394,6 +415,10 @@ pub struct PersistConfig {
     pub live_client_build: u64,
     #[serde(default = "default_live_client_synced_at")]
     pub live_client_synced_at: i64,
+    #[serde(default)]
+    pub app_buvid: String,
+    #[serde(default = "default_prefer_stream_protocol")]
+    pub prefer_stream_protocol: String,
 }
 
 impl Default for PersistConfig {
@@ -458,6 +483,8 @@ impl Default for PersistConfig {
             live_client_version: default_live_client_version(),
             live_client_build: default_live_client_build(),
             live_client_synced_at: default_live_client_synced_at(),
+            app_buvid: String::new(),
+            prefer_stream_protocol: default_prefer_stream_protocol(),
         }
     }
 }
@@ -585,6 +612,15 @@ pub fn default_danmu_overlay_enabled() -> bool {
 
 pub fn default_danmu_overlay_opacity() -> u8 {
     55
+}
+
+pub fn default_prefer_stream_protocol() -> String {
+    crate::constants::DEFAULT_PREFER_STREAM_PROTOCOL.to_string()
+}
+
+#[derive(Deserialize)]
+pub struct SetStreamTimeShiftReq {
+    pub time_shift: i64,
 }
 
 #[derive(Deserialize)]

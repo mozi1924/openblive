@@ -402,10 +402,10 @@ pub(super) async fn refresh_cookie_for_uid(
         cookie_diagnostics(&user.cookie)
     );
 
-    let client = BiliClient::with_cookie(&user.cookie);
     if super::common::enrich_device_identity_for_uid(state, uid, &mut user.cookie).await {
         log::info!("[auth][check] uid={} device identity enriched during check", uid);
     }
+    let client = BiliClient::with_cookie(&user.cookie);
 
     let csrf = parse_cookie_value(&user.cookie, "bili_jct").unwrap_or_default();
     let mut info_params: Vec<(&str, String)> = Vec::new();
