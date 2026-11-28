@@ -1,42 +1,31 @@
-pub use openblive_bili::{avatar, bili, captcha, client, cover_cache, emoticon};
-pub use openblive_core::{
-    config, constants, crypto, endpoints, i18n, live_status, models, response, url,
-};
-
 mod commands;
 mod host;
-mod runtime_log;
-mod state;
-mod state_event;
 mod tray;
-mod tts;
-mod ws_server;
+mod window;
 
 use commands::{
     add_black_user, add_live_tag, add_room_admin, add_silent_user, clear_app_logs,
-    create_live_reserve, create_live_vote, ensure_auto_start_danmu_monitor,
-    generate_http_user_agent, get_account_list, get_app_config, get_app_logs, get_black_user_list,
-    get_linkage_status, get_live_cover_advice, get_live_cover_history, get_live_dashboard_snapshot,
-    get_live_emoticons, get_live_online_rank, get_live_tags, get_live_vote_history,
-    get_live_vote_panel, get_login_qrcode, get_partitions, get_recent_danmu, get_room_admin_list,
-    get_session, get_silent_user_list, get_version, hide_danmu_overlay, load_saved_config, logout,
-    poll_login_status, push_app_log, refresh_all_account_profiles_inner, refresh_current_user,
-    refresh_live_client_version, refresh_live_client_version_inner, refresh_tray_menu,
-    remove_black_user, remove_live_tag, remove_room_admin, remove_silent_user, render_qrcode,
-    reveal_main_window, send_danmu, set_app_config, set_app_configs, set_danmu_overlay_pinned,
-    show_danmu_overlay, start_danmu_monitor, start_live_flow, stop_danmu_monitor, stop_live_flow,
-    switch_account, sync_live_room_profile, sync_live_status, terminate_live_vote, update_area, update_live_cover, update_live_tags, update_room_news, update_title,
-    upload_live_cover, get_cover_data_url, upload_live_cover_file,
-    get_tts_voices, get_audio_output_devices, test_tts_speech, stop_tts_speech,
+    create_live_reserve, create_live_vote, generate_http_user_agent, get_account_list,
+    get_app_config, get_app_logs, get_audio_output_devices, get_black_user_list,
+    get_cover_data_url, get_linkage_status, get_live_cover_advice, get_live_cover_history,
+    get_live_dashboard_snapshot, get_live_emoticons, get_live_online_rank, get_live_tags,
+    get_live_vote_history, get_live_vote_panel, get_login_qrcode, get_partitions,
+    get_recent_danmu, get_room_admin_list, get_session, get_silent_user_list, get_tts_voices,
+    get_version, hide_danmu_overlay, load_saved_config, logout, poll_login_status, push_app_log,
+    refresh_current_user, refresh_live_client_version, refresh_tray_menu, remove_black_user,
+    remove_live_tag, remove_room_admin, remove_silent_user, render_qrcode, reveal_main_window,
+    send_danmu, set_app_config, set_app_configs, set_danmu_overlay_pinned, show_danmu_overlay,
+    start_danmu_monitor, start_live_flow, stop_danmu_monitor, stop_live_flow, stop_tts_speech,
+    switch_account, sync_live_room_profile, sync_live_status, terminate_live_vote,
+    test_tts_speech, update_area, update_live_cover, update_live_tags, update_room_news,
+    update_title, upload_live_cover, upload_live_cover_file,
 };
-use config::{config_path, load_config};
-use crypto::get_or_create_master_key;
-use state::{restore_session_from_current, AppState, RuntimeState};
+use host::{runtime_host, TauriRuntimeHost};
+use openblive_service::state::AppState;
+use openblive_service::{auth, bootstrap_app_state, init_tts_host, live, state_event, system, ws_server};
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 use tauri::{webview::PageLoadEvent, Manager};
-
-use tokio::sync::Mutex;
 use tokio::time::Duration;
 
 #[cfg(target_os = "macos")]
@@ -46,30 +35,13 @@ fn ensure_macos_main_window_titlebar_overlay(app: &tauri::AppHandle) {
     };
 
     if let Err(error) = window.set_title_bar_style(TitleBarStyle::Overlay) {
-        crate::runtime_warn!("set main window title bar style to overlay failed: {error}");
+        log::warn!("set main window title bar style to overlay failed: {error}");
     }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let path = config_path();
-    let master_key = get_or_create_master_key().expect("failed to load/create local master key");
-    let cfg = load_config(&path, &master_key);
-    endpoints::set_runtime_overrides_from_config(&cfg);
-    let client = client::BiliClient::new();
-    let mut runtime = RuntimeState {
-        config: cfg,
-        ..Default::default()
-    };
-    restore_session_from_current(&mut runtime, &client);
-
-    let app_state = AppState {
-        client,
-        runtime: std::sync::Arc::new(Mutex::new(runtime)),
-        auth_refresh_lock: std::sync::Arc::new(Mutex::new(())),
-        config_path: path,
-        master_key,
-    };
+    let app_state = bootstrap_app_state();
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
@@ -98,7 +70,7 @@ pub fn run() {
                 let app_handle = webview.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let state = app_handle.state::<AppState>();
-                    commands::sync_overlay_window_from_config(app_handle.clone(), &state).await;
+                    window::sync_overlay_window_from_config(app_handle.clone(), &state).await;
                 });
             }
         })
@@ -108,7 +80,7 @@ pub fn run() {
     {
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(commands::managed_window_state_flags())
+                .with_state_flags(window::managed_window_state_flags())
                 .build(),
         );
     }
@@ -118,53 +90,56 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             ensure_macos_main_window_titlebar_overlay(app.handle());
 
-            crate::tts::set_app_handle(app.handle());
+            init_tts_host(runtime_host(app.handle()));
 
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
-                if let Err(error) = refresh_live_client_version_inner(&state).await {
-                    crate::runtime_warn!("refresh live client version on startup failed: {error}");
+                if let Err(error) = live::refresh_live_client_version_inner(&state).await {
+                    log::warn!("refresh live client version on startup failed: {error}");
                 }
             });
+
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                commands::ensure_obs_ws_keepalive_task(app_handle.clone()).await;
-                ws_server::sync_ws_server_from_config(app_handle.clone()).await;
+                let host = runtime_host(&app_handle);
                 let state = app_handle.state::<AppState>();
-                ensure_auto_start_danmu_monitor(
-                    &app_handle,
+                system::ensure_obs_ws_keepalive_task(state.inner().clone()).await;
+                ws_server::sync_ws_server_from_config(host.clone(), &state).await;
+                live::ensure_auto_start_danmu_monitor(
+                    &host,
                     &state,
                     "app.startup.auto_start_danmu_monitor",
                 )
                 .await;
 
-                let first_state = app_handle.state::<AppState>();
-                let first = refresh_all_account_profiles_inner(&app_handle, &first_state).await;
-                crate::runtime_log!("[auth][batch][profile] startup refresh: {}", first);
+                let first = auth::refresh_all_account_profiles_inner(host.as_ref(), &state).await;
+                log::info!("[auth][batch][profile] startup refresh: {}", first);
 
                 let mut ticker = tokio::time::interval(Duration::from_secs(15 * 60));
                 loop {
                     ticker.tick().await;
-                    let state = app_handle.state::<AppState>();
-                    let result = refresh_all_account_profiles_inner(&app_handle, &state).await;
-                    crate::runtime_log!("[auth][batch][profile] periodic refresh: {}", result);
+                    let result =
+                        auth::refresh_all_account_profiles_inner(host.as_ref(), &state).await;
+                    log::info!("[auth][batch][profile] periodic refresh: {}", result);
                 }
             });
+
             let app_handle_bg = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                let host = TauriRuntimeHost::new(app_handle_bg.clone());
                 let state = app_handle_bg.state::<AppState>();
                 let is_logged_in = {
                     let runtime = state.runtime.lock().await;
                     runtime.config.current_uid.is_some()
                 };
                 if is_logged_in {
-                    commands::sync_live_status_runtime(&state).await;
-                    if let Err(err) = commands::sync_live_room_profile_runtime(&state, false).await {
-                        crate::runtime_warn!("[startup][profile] sync failed: {err}");
+                    live::sync_live_status_runtime(&state).await;
+                    if let Err(err) = live::sync_live_room_profile_runtime(&state, false).await {
+                        log::warn!("[startup][profile] sync failed: {err}");
                     }
-                    if let Err(err) = commands::get_live_emoticons_inner(&state).await {
-                        crate::runtime_warn!("[startup][emoticons] preload failed: {err}");
+                    if let Err(err) = live::get_live_emoticons(&state).await {
+                        log::warn!("[startup][emoticons] preload failed: {err}");
                     }
                 }
 
@@ -174,30 +149,32 @@ pub fn run() {
                 loop {
                     ticker.tick().await;
                     tick_count = tick_count.wrapping_add(1);
-                    let state = app_handle_bg.state::<AppState>();
                     let is_logged_in = {
                         let runtime = state.runtime.lock().await;
                         runtime.config.current_uid.is_some()
                     };
                     if is_logged_in {
-                        let session = commands::sync_live_status_runtime(&state).await;
+                        let session = live::sync_live_status_runtime(&state).await;
                         if tick_count % 2 == 0 {
-                            if let Err(err) = commands::sync_live_room_profile_runtime(&state, false).await {
-                                crate::runtime_warn!("[background][profile] sync failed: {err}");
+                            if let Err(err) =
+                                live::sync_live_room_profile_runtime(&state, false).await
+                            {
+                                log::warn!("[background][profile] sync failed: {err}");
                             }
                         }
                         if session.is_live {
-                            if let Err(err) = commands::get_live_online_rank_runtime(&state).await {
-                                crate::runtime_warn!("[background][online_rank] sync failed: {err}");
+                            if let Err(err) = live::get_live_online_rank_runtime(&state).await {
+                                log::warn!("[background][online_rank] sync failed: {err}");
                             }
                         }
-                        state_event::emit_runtime_snapshot(&app_handle_bg, &state, "background.poll").await;
+                        state_event::emit_runtime_snapshot(&host, &state, "background.poll").await;
                         tray::refresh_tray_menu(&app_handle_bg);
                     }
                 }
             });
+
             if let Err(error) = tray::setup_tray(app) {
-                crate::runtime_warn!("setup tray failed: {error}");
+                log::warn!("setup tray failed: {error}");
             }
             Ok(())
         })
@@ -208,7 +185,7 @@ pub fn run() {
             tray::on_tray_icon_event(app, &event);
         })
         .on_window_event(|window, event| {
-            commands::on_window_event(window, event);
+            window::on_window_event(window, event);
             tray::on_window_event(window, event);
         })
         .invoke_handler(tauri::generate_handler![

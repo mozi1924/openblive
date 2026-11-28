@@ -5,7 +5,6 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
-use tauri::AppHandle;
 use tokio::process::Command;
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -138,7 +137,7 @@ pub(crate) async fn spawn_shell_command(raw_command: &str) -> Result<(), String>
 
     tokio::spawn(async move {
         if let Err(error) = child.wait().await {
-            crate::runtime_warn!("[live][command] command process wait failed: {error}");
+            log::warn!("[live][command] command process wait failed: {error}");
         }
     });
     Ok(())
@@ -414,7 +413,6 @@ where
 }
 
 pub(crate) async fn obs_ws_start_stream(
-    _app: AppHandle,
     url: &str,
     password: &str,
     context: &CommandTemplateContext,
@@ -443,7 +441,7 @@ pub(crate) async fn obs_ws_stop_stream(url: &str, password: &str) -> Result<(), 
     Ok(())
 }
 
-pub(crate) async fn obs_ws_probe(url: &str, password: &str) -> Result<(), String> {
+pub async fn obs_ws_probe(url: &str, password: &str) -> Result<(), String> {
     let _obs_linkage_guard = obs_linkage_lock().lock().await;
     let (ws, _) = tokio_tungstenite::connect_async(url)
         .await

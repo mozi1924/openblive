@@ -1,36 +1,36 @@
-use crate::host::{RuntimeHost, TauriRuntimeHost};
 use crate::state::AppState;
+use openblive_core::host::RuntimeHost;
 use openblive_ws_server::{
     normalize_listen_addr, run_ws_server, BoxFuture, WsServerBackend, WsServerConfig,
     WsServerParams,
 };
 use serde_json::Value;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
 use tokio::sync::{broadcast, oneshot};
 
-mod action;
+pub mod action;
 
-struct TauriWsBackend {
-    app: AppHandle,
+struct ServiceWsBackend {
+    host: Arc<dyn RuntimeHost>,
     state: AppState,
 }
 
-impl WsServerBackend for TauriWsBackend {
+impl WsServerBackend for ServiceWsBackend {
     fn dispatch_action<'a>(
         &'a self,
         action: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<Value, String>> {
-        let app = self.app.clone();
+        let host = Arc::clone(&self.host);
+        let state = self.state.clone();
         let action = action.to_string();
-        Box::pin(async move { action::dispatch_action(&app, &action, params).await })
+        Box::pin(async move { action::dispatch_action(&host, &state, &action, params).await })
     }
 
     fn fetch_recent_danmu<'a>(&'a self) -> BoxFuture<'a, Vec<Value>> {
         let state = self.state.clone();
         Box::pin(async move {
-            match crate::commands::get_recent_danmu_for_ws(&state).await {
+            match crate::live::get_recent_danmu_for_ws(&state).await {
                 Ok(payload) => payload
                     .get("data")
                     .and_then(|value| value.get("messages"))
@@ -38,7 +38,7 @@ impl WsServerBackend for TauriWsBackend {
                     .cloned()
                     .unwrap_or_default(),
                 Err(error) => {
-                    crate::runtime_warn!("[ws-server] fetch recent danmu failed: {error}");
+                    log::warn!("[ws-server] fetch recent danmu failed: {error}");
                     Vec::new()
                 }
             }
@@ -64,9 +64,8 @@ impl WsServerBackend for TauriWsBackend {
     }
 }
 
-pub async fn sync_ws_server_from_config(app: AppHandle) {
+pub async fn sync_ws_server_from_config(host: Arc<dyn RuntimeHost>, state: &AppState) {
     let config = {
-        let state = app.state::<AppState>();
         let runtime = state.runtime.lock().await;
         WsServerConfig {
             enabled: runtime.config.ws_server_enabled,
@@ -83,7 +82,6 @@ pub async fn sync_ws_server_from_config(app: AppHandle) {
     );
 
     let (should_start, should_stop) = {
-        let state = app.state::<AppState>();
         let runtime = state.runtime.lock().await;
 
         if !config.enabled {
@@ -103,12 +101,13 @@ pub async fn sync_ws_server_from_config(app: AppHandle) {
     };
 
     if should_stop {
-        stop_ws_server(&app).await;
+        stop_ws_server(state).await;
     }
 
     if should_start {
         start_ws_server(
-            app,
+            host,
+            state,
             normalized_listen_addr,
             config.auth_token,
             config.bypass_token_for_loopback,
@@ -118,9 +117,8 @@ pub async fn sync_ws_server_from_config(app: AppHandle) {
     }
 }
 
-async fn stop_ws_server(app: &AppHandle) {
+async fn stop_ws_server(state: &AppState) {
     let (shutdown_tx, task) = {
-        let state = app.state::<AppState>();
         let mut runtime = state.runtime.lock().await;
         runtime.ws_server_runtime_fingerprint.clear();
         runtime.ws_server_danmu_tx = None;
@@ -140,7 +138,8 @@ async fn stop_ws_server(app: &AppHandle) {
 }
 
 async fn start_ws_server(
-    app: AppHandle,
+    host: Arc<dyn RuntimeHost>,
+    state: &AppState,
     listen_addr: String,
     auth_token: String,
     bypass_token_for_loopback: bool,
@@ -149,26 +148,25 @@ async fn start_ws_server(
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
     let (danmu_tx, _) = broadcast::channel::<Value>(1024);
 
-    let app_state = app.state::<AppState>().inner().clone();
     {
-        let mut runtime = app_state.runtime.lock().await;
+        let mut runtime = state.runtime.lock().await;
         runtime.ws_server_runtime_fingerprint = fingerprint;
         runtime.ws_server_shutdown_tx = Some(shutdown_tx);
         runtime.ws_server_danmu_tx = Some(danmu_tx.clone());
     }
 
-    let resource_dirs = TauriRuntimeHost::new(app.clone()).resource_dirs();
+    let resource_dirs = host.resource_dirs();
     let params = WsServerParams {
         listen_addr,
         auth_token,
         bypass_token_for_loopback,
         danmu_tx,
-        client: app_state.client.clone(),
-        config_path: app_state.config_path.clone(),
+        client: state.client.clone(),
+        config_path: state.config_path.clone(),
         resource_dirs,
-        backend: Arc::new(TauriWsBackend {
-            app: app.clone(),
-            state: app_state.clone(),
+        backend: Arc::new(ServiceWsBackend {
+            host,
+            state: state.clone(),
         }),
     };
 
@@ -176,21 +174,6 @@ async fn start_ws_server(
         run_ws_server(params, shutdown_rx).await;
     });
 
-    let mut runtime = app_state.runtime.lock().await;
+    let mut runtime = state.runtime.lock().await;
     runtime.ws_server_task = Some(task);
-}
-
-pub fn broadcast_danmu_message(app: &AppHandle, payload: &Value) {
-    let app_handle = app.clone();
-    let payload = payload.clone();
-    tokio::spawn(async move {
-        let app_state = app_handle.state::<AppState>();
-        let tx = {
-            let runtime = app_state.runtime.lock().await;
-            runtime.ws_server_danmu_tx.clone()
-        };
-        if let Some(tx) = tx {
-            let _ = tx.send(payload);
-        }
-    });
 }

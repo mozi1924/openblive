@@ -1,12 +1,11 @@
-use crate::bili::app_sign;
-use crate::config::save_config;
-use crate::constants::{CmdResult, DEFAULT_LIVEHIME_BUILD, DEFAULT_LIVEHIME_VERSION};
-use crate::endpoints;
-use crate::response::wrap_ok;
+use openblive_bili::bili::app_sign;
+use openblive_core::config::save_config;
+use openblive_core::constants::{CmdResult, DEFAULT_LIVEHIME_BUILD, DEFAULT_LIVEHIME_VERSION};
+use openblive_core::endpoints;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use serde_json::json;
 use std::collections::BTreeMap;
-use tauri::State;
 
 const LIVE_CLIENT_VERSION_TTL_SECS: i64 = 6 * 60 * 60;
 
@@ -130,7 +129,7 @@ pub(crate) async fn inject_live_client_identity(
     from_cache
 }
 
-pub async fn refresh_live_client_version(state: State<'_, AppState>) -> CmdResult {
+pub async fn refresh_live_client_version(state: &AppState) -> CmdResult {
     let (version, build, from_cache) = resolve_live_client_version(&state, true).await;
 
     Ok(wrap_ok(json!({

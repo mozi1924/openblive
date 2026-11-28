@@ -6,15 +6,14 @@ use super::profile::{
 use super::session::{
     apply_room_area_to_session, apply_room_status_to_session, mark_session_sync_state,
 };
-use crate::config::save_config;
-use crate::constants::CmdResult;
-use crate::cover_cache::{ensure_cover_data_url, load_cached_cover_data_url};
-use crate::endpoints;
-use crate::models::SessionState;
-use crate::response::wrap_ok;
+use openblive_core::config::save_config;
+use openblive_core::constants::CmdResult;
+use openblive_bili::cover_cache::{ensure_cover_data_url, load_cached_cover_data_url};
+use openblive_core::endpoints;
+use openblive_core::models::SessionState;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use serde_json::json;
-use tauri::State;
 
 pub(crate) async fn fetch_room_info_by_room_id(
     state: &AppState,
@@ -181,7 +180,7 @@ pub async fn sync_live_status_runtime(state: &AppState) -> SessionState {
     runtime.session.clone()
 }
 
-pub async fn sync_live_status(state: State<'_, AppState>) -> CmdResult {
+pub async fn sync_live_status(state: &AppState) -> CmdResult {
     let session = sync_live_status_runtime(&state).await;
     Ok(wrap_ok(serde_json::to_value(session).unwrap()))
 }
@@ -383,7 +382,7 @@ pub async fn sync_live_room_profile_runtime(state: &AppState, accept_remote: boo
 
 pub async fn sync_live_room_profile(
     accept_remote: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     sync_live_room_profile_runtime(&state, accept_remote.unwrap_or(false)).await
 }

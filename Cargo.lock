@@ -3711,7 +3711,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "openblive-studio"
+name = "openblive-service"
 version = "0.2.1"
 dependencies = [
  "anyhow",
@@ -3734,6 +3734,22 @@ dependencies = [
  "serde_json",
  "serde_urlencoded",
  "sha2 0.10.9",
+ "tokio",
+ "tokio-tungstenite 0.23.1",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
+name = "openblive-studio"
+version = "0.2.1"
+dependencies = [
+ "log",
+ "openblive-core",
+ "openblive-service",
+ "openblive-tts",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -3744,9 +3760,6 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tokio",
- "tokio-tungstenite 0.23.1",
- "url",
- "urlencoding",
 ]
 
 [[package]]

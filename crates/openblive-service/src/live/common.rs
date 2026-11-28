@@ -1,6 +1,6 @@
-use crate::config::save_config;
-use crate::endpoints;
-use crate::models::UserRecord;
+use openblive_core::config::save_config;
+use openblive_core::endpoints;
+use openblive_core::models::UserRecord;
 use crate::state::AppState;
 use std::collections::BTreeMap;
 
@@ -30,7 +30,7 @@ pub(crate) fn build_room_update_form(room_id: &str, csrf: &str) -> BTreeMap<Stri
     form
 }
 
-pub(crate) use crate::endpoints::live_platform;
+pub(crate) use openblive_core::endpoints::live_platform;
 
 pub(crate) fn normalize_live_control_mode(mode: &str) -> &'static str {
     match mode.trim() {
@@ -47,9 +47,9 @@ pub(crate) fn clear_user_auth_flags(user: &mut UserRecord) {
 }
 
 fn cookie_diagnostics(cookie_header: &str) -> String {
-    let has_sess = crate::client::parse_cookie_value(cookie_header, "SESSDATA").is_some();
-    let has_uid = crate::client::parse_cookie_value(cookie_header, "DedeUserID").is_some();
-    let has_csrf = crate::client::parse_cookie_value(cookie_header, "bili_jct").is_some();
+    let has_sess = openblive_bili::client::parse_cookie_value(cookie_header, "SESSDATA").is_some();
+    let has_uid = openblive_bili::client::parse_cookie_value(cookie_header, "DedeUserID").is_some();
+    let has_csrf = openblive_bili::client::parse_cookie_value(cookie_header, "bili_jct").is_some();
     format!(
         "has_sess={has_sess}, has_uid={has_uid}, has_csrf={has_csrf}, cookie_len={}",
         cookie_header.len()
@@ -74,7 +74,7 @@ pub(crate) async fn mark_current_user_login_invalid(state: &AppState, reason: &s
         room_id = user.room_id.clone();
         csrf_len = user.csrf.len();
     }
-    crate::runtime_log!(
+    log::info!(
         "[auth][live] mark login invalid uid={}, fail_count={}, room_id={}, csrf_len={}, reason={}, {}",
         uid, fail_count, room_id, csrf_len, reason, cookie_diag
     );

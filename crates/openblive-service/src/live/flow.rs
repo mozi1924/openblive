@@ -16,19 +16,20 @@ use super::session::{
     apply_live_session_identity, clear_live_session_identity, resolve_current_auth_context,
 };
 use super::stream::{collect_stream_endpoints, select_primary_endpoint};
-use crate::bili::app_sign;
-use crate::config::save_config;
-use crate::constants::CmdResult;
-use crate::endpoints;
-use crate::live_status::{
+use openblive_bili::bili::app_sign;
+use openblive_core::config::save_config;
+use openblive_core::constants::CmdResult;
+use openblive_core::endpoints;
+use openblive_core::live_status::{
     is_live_or_round_status, resolve_live_status, LIVE_STATUS_LIVE, LIVE_STATUS_OFFLINE,
 };
-use crate::response::wrap_ok;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
 use serde_json::json;
 use std::collections::BTreeMap;
-use tauri::AppHandle;
+use openblive_core::host::RuntimeHost;
+use std::sync::Arc;
 
 async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
     let local_ts = chrono::Utc::now().timestamp().to_string();
@@ -91,7 +92,7 @@ fn override_stream_addr(original_addr: &str, custom: &str) -> String {
     }
 }
 
-pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdResult {
+pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppState) -> CmdResult {
     let (room_id, csrf, mut cookie, area) = {
         let runtime = state.runtime.lock().await;
         let (_uid, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
@@ -108,7 +109,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
         return Err("i18n.account.error.local_credential_empty".into());
     }
 
-    super::super::account::enrich_current_device_identity(state, &mut cookie).await;
+    crate::auth::enrich_current_device_identity(state, &mut cookie).await;
 
     let room_id_for_rollback = room_id.clone();
     let csrf_for_rollback = csrf.clone();
@@ -156,7 +157,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
             .as_str()
             .ok_or_else(|| "v2 register response missing content".to_string())?;
 
-        let decrypted_data = crate::captcha::decrypt_captcha(&v_voucher, content_enc)?;
+        let decrypted_data = openblive_bili::captcha::decrypt_captcha(&v_voucher, content_enc)?;
 
         let token = decrypted_data["token"]
             .as_str()
@@ -171,7 +172,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
             return Err(format!("Unsupported risk type: {}", risk_type));
         }
 
-        let obfuscated_token = crate::captcha::obfuscate_token(&token, None, None);
+        let obfuscated_token = openblive_bili::captcha::obfuscate_token(&token, None, None);
 
         let t_inner = urlencoding::encode(&obfuscated_token);
         let t_encoded = urlencoding::encode(&t_inner);
@@ -182,7 +183,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
         let cookie_clone = cookie.clone();
         let csrf_clone = csrf.clone();
         let token_clone = token.clone();
-        let app_handle = app.clone();
+        let host_handle = Arc::clone(host);
 
         tokio::spawn(async move {
             let url = "https://api.bilibili.com/x/gaia-vgate/v2/validatePreCheck";
@@ -192,7 +193,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
             while start_time.elapsed().as_secs() < 120 {
                 let mut params = BTreeMap::new();
                 params.insert("token".to_string(), token_clone.clone());
-                params.insert("dm_track".to_string(), crate::captcha::gen_dm_track());
+                params.insert("dm_track".to_string(), openblive_bili::captcha::gen_dm_track());
                 params.insert("csrf".to_string(), csrf_clone.clone());
 
                 match client_clone.post_form_with_cookie(url, &params, &cookie_clone).await {
@@ -205,22 +206,22 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
                         }
                     }
                     Err(e) => {
-                        crate::runtime_warn!("validatePreCheck poll failed: {}", e);
+                        log::warn!("validatePreCheck poll failed: {}", e);
                     }
                 }
                 tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
             }
 
             if verified {
-                crate::runtime_log!("Face verification succeeded!");
+                log::info!("Face verification succeeded!");
                 emit_studio_state_event(
-                    &app_handle,
+                    host_handle.as_ref(),
                     "live.face_auth_success",
                     "validate_pre_check",
                     json!({ "ok": true }),
                 );
             } else {
-                crate::runtime_log!("Face verification timed out or failed.");
+                log::info!("Face verification timed out or failed.");
             }
         });
 
@@ -286,17 +287,15 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
                 let obs_ws_url_bg = obs_ws_url.clone();
                 let obs_ws_password_bg = obs_ws_password.clone();
                 let primary_context_bg = primary_context.clone();
-                let app_bg = app.clone();
                 tokio::spawn(async move {
                     if let Err(error) = obs_ws_start_stream(
-                        app_bg,
                         &obs_ws_url_bg,
                         &obs_ws_password_bg,
                         &primary_context_bg,
                     )
                     .await
                     {
-                        crate::runtime_warn!("[live][obs] async start linkage failed: {error}");
+                        log::warn!("[live][obs] async start linkage failed: {error}");
                     }
                 });
                 Ok(())
@@ -317,7 +316,7 @@ pub(crate) async fn start_live_inner(app: &AppHandle, state: &AppState) -> CmdRe
                                 apply_command_template(&start_command_template, &fallback_context)?;
                             match spawn_shell_command_checked(&fallback_command).await {
                                 Ok(()) => {
-                                    crate::runtime_log!(
+                                    log::info!(
                                         "[live][command] process exit non-zero detected, fallback to {} succeeded",
                                         fallback_context.server
                                     );
@@ -547,7 +546,7 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             _ => Ok(()),
         };
         if let Err(error) = linkage_result {
-            crate::runtime_warn!("[live][stop] linkage failed: {error}");
+            log::warn!("[live][stop] linkage failed: {error}");
         }
 
         let response_sub_session_key = value["data"]["sub_session_key"]
@@ -585,7 +584,7 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             if reclaimed_user_count > 0 {
                 save_config(&state.config_path, &runtime.config, &state.master_key);
             }
-            crate::runtime_log!(
+            log::info!(
                 "[live][stop] session identity changed during stop, skip local session override, reclaimed_user_count={reclaimed_user_count}"
             );
             return Ok(wrap_ok(json!({
@@ -620,14 +619,14 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
     }
 }
 
-pub async fn start_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResult {
+pub async fn start_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState) -> CmdResult {
     match preflight_update_pre_live_info(state).await {
         Ok(preflight) => {
-            emit_studio_state_event(app, "live.preflight", "start_live_flow_inner", preflight);
+            emit_studio_state_event(host.as_ref(), "live.preflight", "start_live_flow_inner", preflight);
         }
         Err(error) => {
             emit_studio_state_event(
-                app,
+                host.as_ref(),
                 "live.preflight",
                 "start_live_flow_inner",
                 json!({
@@ -639,11 +638,11 @@ pub async fn start_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResu
         }
     }
 
-    let start_result = start_live_inner(app, state).await?;
+    let start_result = start_live_inner(host, state).await?;
     let code = start_result["code"].as_i64().unwrap_or(-1);
     if code != 0 {
         emit_studio_state_event(
-            app,
+            host.as_ref(),
             "live.flow",
             "start_live_flow_inner",
             json!({
@@ -655,7 +654,7 @@ pub async fn start_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResu
         return Ok(start_result);
     }
 
-    let danmu_result = start_danmu_monitor_inner(app, state)
+    let danmu_result = start_danmu_monitor_inner(host, state)
         .await
         .unwrap_or_else(|error| {
             json!({
@@ -694,7 +693,7 @@ pub async fn start_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResu
         "recent_areas": recent_areas,
     }));
     emit_studio_state_event(
-        app,
+        host.as_ref(),
         "live.flow",
         "start_live_flow_inner",
         json!({
@@ -704,17 +703,17 @@ pub async fn start_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResu
             "danmu_monitor_started": danmu_result["started"].as_bool().unwrap_or(false),
         }),
     );
-    emit_runtime_snapshot(app, state, "start_live_flow_inner").await;
-    crate::tray::refresh_tray_menu(app);
+    emit_runtime_snapshot(host.as_ref(), state, "start_live_flow_inner").await;
+    host.refresh_tray();
     Ok(response)
 }
 
-pub async fn stop_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResult {
+pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState) -> CmdResult {
     let stop_result = stop_live_inner(state).await?;
     let code = stop_result["code"].as_i64().unwrap_or(-1);
     if code != 0 {
         emit_studio_state_event(
-            app,
+            host.as_ref(),
             "live.flow",
             "stop_live_flow_inner",
             json!({
@@ -741,7 +740,7 @@ pub async fn stop_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResul
             "sync_fallback_applied": true
         }));
         emit_studio_state_event(
-            app,
+            host.as_ref(),
             "live.flow",
             "stop_live_flow_inner",
             json!({
@@ -753,8 +752,8 @@ pub async fn stop_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResul
                 "danmu_monitor_stopped": false,
             }),
         );
-        emit_runtime_snapshot(app, state, "stop_live_flow_inner").await;
-        crate::tray::refresh_tray_menu(app);
+        emit_runtime_snapshot(host.as_ref(), state, "stop_live_flow_inner").await;
+        host.refresh_tray();
         return Ok(response);
     }
 
@@ -765,7 +764,7 @@ pub async fn stop_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResul
         "session_consistent": true
     }));
     emit_studio_state_event(
-        app,
+        host.as_ref(),
         "live.flow",
         "stop_live_flow_inner",
         json!({
@@ -776,7 +775,7 @@ pub async fn stop_live_flow_inner(app: &AppHandle, state: &AppState) -> CmdResul
             "danmu_monitor_stopped": false,
         }),
     );
-    emit_runtime_snapshot(app, state, "stop_live_flow_inner").await;
-    crate::tray::refresh_tray_menu(app);
+    emit_runtime_snapshot(host.as_ref(), state, "stop_live_flow_inner").await;
+    host.refresh_tray();
     Ok(response)
 }

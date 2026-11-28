@@ -1,4 +1,4 @@
-use crate::models::{sync_live_profile_state_defaults, RecentArea, UserRecord};
+use openblive_core::models::{sync_live_profile_state_defaults, RecentArea, UserRecord};
 
 const RECENT_AREAS_LIMIT: usize = 6;
 
@@ -31,7 +31,7 @@ pub(crate) fn cover_review_from_audit_status(status: Option<i64>, has_cover: boo
     }
 }
 
-pub(crate) use crate::url::normalize_https_url as normalize_cover_url;
+pub(crate) use openblive_core::url::normalize_https_url as normalize_cover_url;
 
 fn same_tags(left: &[String], right: &[String]) -> bool {
     fn normalize(values: &[String]) -> Vec<String> {
@@ -191,7 +191,7 @@ pub(crate) fn apply_profile_state_from_remote(
 #[cfg(test)]
 mod tests {
     use super::{apply_profile_state_from_remote, normalize_cover_url};
-    use crate::models::UserRecord;
+    use openblive_core::models::UserRecord;
 
     #[test]
     fn normalize_cover_url_upgrades_http_and_protocol_relative_urls() {

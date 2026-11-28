@@ -1,6 +1,6 @@
-use crate::client::parse_cookie_value;
-pub(super) use crate::live_status::normalize_live_status;
-use crate::models::UserRecord;
+use openblive_bili::client::parse_cookie_value;
+pub(super) use openblive_core::live_status::normalize_live_status;
+use openblive_core::models::UserRecord;
 use serde_json::Value;
 
 pub(super) const AUTH_INVALID_THRESHOLD: u32 = 3;
@@ -79,13 +79,13 @@ pub(crate) async fn enrich_device_identity_for_uid(
     uid: &str,
     cookie: &mut String,
 ) -> bool {
-    if !crate::bili::ensure_device_identity(&state.client, cookie).await {
+    if !openblive_bili::bili::ensure_device_identity(&state.client, cookie).await {
         return false;
     }
     let mut runtime = state.runtime.lock().await;
     if let Some(user) = runtime.config.users.get_mut(uid) {
         user.cookie = cookie.clone();
-        crate::config::save_config(&state.config_path, &runtime.config, &state.master_key);
+        openblive_core::config::save_config(&state.config_path, &runtime.config, &state.master_key);
     }
     true
 }

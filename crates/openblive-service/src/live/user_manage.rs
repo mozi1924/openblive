@@ -1,12 +1,12 @@
-use crate::avatar;
-use crate::config::save_config;
-use crate::constants::CmdResult;
-use crate::endpoints;
-use crate::models::{
+use openblive_bili::avatar;
+use openblive_core::config::save_config;
+use openblive_core::constants::CmdResult;
+use openblive_core::endpoints;
+use openblive_core::models::{
     AddBlackUserReq, AddRoomAdminReq, AddSilentUserReq, GetBlackUserListReq, GetRoomAdminListReq,
     GetSilentUserListReq, RemoveBlackUserReq, RemoveRoomAdminReq, RemoveSilentUserReq,
 };
-use crate::response::wrap_ok;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
@@ -24,9 +24,9 @@ fn normalize_page_size(page_size: Option<u32>) -> u32 {
     page_size.unwrap_or(50).clamp(1, 50)
 }
 
-use crate::url::normalize_https_url as normalize_face_url;
+use openblive_core::url::normalize_https_url as normalize_face_url;
 
-pub(crate) async fn add_black_user_inner(req: AddBlackUserReq, state: &AppState) -> CmdResult {
+pub async fn add_black_user_inner(req: AddBlackUserReq, state: &AppState) -> CmdResult {
     if req.fid == 0 {
         return Err("i18n.live.error.invalid_target_uid".into());
     }
@@ -84,7 +84,7 @@ pub(crate) async fn add_black_user_inner(req: AddBlackUserReq, state: &AppState)
     }
 }
 
-pub(crate) async fn get_black_user_list_inner(
+pub async fn get_black_user_list_inner(
     req: GetBlackUserListReq,
     state: &AppState,
 ) -> CmdResult {
@@ -171,7 +171,7 @@ pub(crate) async fn get_black_user_list_inner(
             {
                 Ok(resolved) => resolved,
                 Err(error) => {
-                    crate::runtime_warn!("get_black_user_list resolve avatars failed: {}", error);
+                    log::warn!("get_black_user_list resolve avatars failed: {}", error);
                     HashMap::new()
                 }
             }
@@ -217,7 +217,7 @@ pub(crate) async fn get_black_user_list_inner(
     }
 }
 
-pub(crate) async fn remove_black_user_inner(
+pub async fn remove_black_user_inner(
     req: RemoveBlackUserReq,
     state: &AppState,
 ) -> CmdResult {
@@ -278,7 +278,7 @@ pub(crate) async fn remove_black_user_inner(
     }
 }
 
-pub(crate) async fn add_room_admin_inner(req: AddRoomAdminReq, state: &AppState) -> CmdResult {
+pub async fn add_room_admin_inner(req: AddRoomAdminReq, state: &AppState) -> CmdResult {
     if req.uid == 0 {
         return Err("i18n.live.error.invalid_target_uid".into());
     }
@@ -339,7 +339,7 @@ pub(crate) async fn add_room_admin_inner(req: AddRoomAdminReq, state: &AppState)
     }
 }
 
-pub(crate) async fn get_room_admin_list_inner(
+pub async fn get_room_admin_list_inner(
     req: GetRoomAdminListReq,
     state: &AppState,
 ) -> CmdResult {
@@ -428,7 +428,7 @@ pub(crate) async fn get_room_admin_list_inner(
             {
                 Ok(resolved) => resolved,
                 Err(error) => {
-                    crate::runtime_warn!("get_room_admin_list resolve avatars failed: {}", error);
+                    log::warn!("get_room_admin_list resolve avatars failed: {}", error);
                     HashMap::new()
                 }
             }
@@ -475,7 +475,7 @@ pub(crate) async fn get_room_admin_list_inner(
     }
 }
 
-pub(crate) async fn remove_room_admin_inner(
+pub async fn remove_room_admin_inner(
     req: RemoveRoomAdminReq,
     state: &AppState,
 ) -> CmdResult {
@@ -538,7 +538,7 @@ pub(crate) async fn remove_room_admin_inner(
     }
 }
 
-pub(crate) async fn add_silent_user_inner(req: AddSilentUserReq, state: &AppState) -> CmdResult {
+pub async fn add_silent_user_inner(req: AddSilentUserReq, state: &AppState) -> CmdResult {
     if req.tuid == 0 {
         return Err("i18n.live.error.invalid_target_uid".into());
     }
@@ -604,7 +604,7 @@ pub(crate) async fn add_silent_user_inner(req: AddSilentUserReq, state: &AppStat
     }
 }
 
-pub(crate) async fn get_silent_user_list_inner(
+pub async fn get_silent_user_list_inner(
     req: GetSilentUserListReq,
     state: &AppState,
 ) -> CmdResult {
@@ -697,7 +697,7 @@ pub(crate) async fn get_silent_user_list_inner(
             {
                 Ok(resolved) => resolved,
                 Err(error) => {
-                    crate::runtime_warn!("get_silent_user_list resolve avatars failed: {}", error);
+                    log::warn!("get_silent_user_list resolve avatars failed: {}", error);
                     HashMap::new()
                 }
             }
@@ -743,7 +743,7 @@ pub(crate) async fn get_silent_user_list_inner(
     }
 }
 
-pub(crate) async fn remove_silent_user_inner(
+pub async fn remove_silent_user_inner(
     req: RemoveSilentUserReq,
     state: &AppState,
 ) -> CmdResult {

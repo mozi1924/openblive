@@ -1,7 +1,7 @@
 use crate::state::AppState;
+use openblive_core::host::RuntimeHost;
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
 
 pub const STUDIO_STATE_EVENT_NAME: &str = "studio-state";
 pub const TTS_PLAYBACK_EVENT_NAME: &str = "tts-playback";
@@ -18,18 +18,27 @@ fn now_ts() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-pub fn emit_studio_state_event(app: &AppHandle, kind: &str, source: &str, data: Value) {
+pub fn emit_studio_state_event(host: &dyn RuntimeHost, kind: &str, source: &str, data: Value) {
     let payload = StudioStateEvent {
         kind: kind.to_string(),
         source: source.to_string(),
         at: now_ts(),
         data,
     };
-    let _ = app.emit(STUDIO_STATE_EVENT_NAME, payload);
+    if let Ok(value) = serde_json::to_value(payload) {
+        host.emit_event(STUDIO_STATE_EVENT_NAME, value);
+    }
 }
 
-pub async fn emit_runtime_snapshot(app: &AppHandle, state: &AppState, source: &str) {
-    let (session, danmu_running, obs_ws_connected, obs_ws_last_error, obs_ws_last_checked_at, last_online_rank) = {
+pub async fn emit_runtime_snapshot(host: &dyn RuntimeHost, state: &AppState, source: &str) {
+    let (
+        session,
+        danmu_running,
+        obs_ws_connected,
+        obs_ws_last_error,
+        obs_ws_last_checked_at,
+        last_online_rank,
+    ) = {
         let runtime = state.runtime.lock().await;
         (
             runtime.session.clone(),
@@ -40,11 +49,11 @@ pub async fn emit_runtime_snapshot(app: &AppHandle, state: &AppState, source: &s
             runtime.last_online_rank.clone(),
         )
     };
-    
-    let linkage = crate::commands::get_linkage_status_inner(app, state).await;
-    
+
+    let linkage = crate::system::get_linkage_status(state).await;
+
     emit_studio_state_event(
-        app,
+        host,
         "runtime.snapshot",
         source,
         json!({
@@ -59,8 +68,8 @@ pub async fn emit_runtime_snapshot(app: &AppHandle, state: &AppState, source: &s
     );
 }
 
-pub fn emit_tts_playback_state(app: &AppHandle, playing: bool, source: &str) {
-    let _ = app.emit(
+pub fn emit_tts_playback_state(host: &dyn RuntimeHost, playing: bool, source: &str) {
+    host.emit_event(
         TTS_PLAYBACK_EVENT_NAME,
         json!({
             "playing": playing,
@@ -69,12 +78,6 @@ pub fn emit_tts_playback_state(app: &AppHandle, playing: bool, source: &str) {
     );
 }
 
-pub fn emit_accounts_changed(app: &AppHandle, source: &str) {
-    emit_studio_state_event(
-        app,
-        "runtime.accounts_changed",
-        source,
-        json!({}),
-    );
+pub fn emit_accounts_changed(host: &dyn RuntimeHost, source: &str) {
+    emit_studio_state_event(host, "runtime.accounts_changed", source, json!({}));
 }
-

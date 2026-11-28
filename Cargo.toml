@@ -6,6 +6,7 @@ members = [
     "crates/openblive-tts",
     "crates/openblive-danmu",
     "crates/openblive-ws-server",
+    "crates/openblive-service",
     "src-tauri",
 ]
 
@@ -20,6 +21,7 @@ openblive-bili = { path = "crates/openblive-bili" }
 openblive-tts = { path = "crates/openblive-tts" }
 openblive-danmu = { path = "crates/openblive-danmu" }
 openblive-ws-server = { path = "crates/openblive-ws-server" }
+openblive-service = { path = "crates/openblive-service" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }

@@ -4,12 +4,12 @@ use super::common::{
     AUTH_FAIL_COOLDOWN_SECS, AUTH_INVALID_THRESHOLD, COOKIE_REFRESH_PUBLIC_KEY,
     COOKIE_REFRESH_SOURCE,
 };
-use crate::avatar::refresh_avatar_cache;
-use crate::client::{parse_cookie_value, BiliClient};
-use crate::config::save_config;
-use crate::endpoints;
-use crate::live_status::is_live_or_round_status;
-use crate::models::UserRecord;
+use openblive_bili::avatar::refresh_avatar_cache;
+use openblive_bili::client::{parse_cookie_value, BiliClient};
+use openblive_core::config::save_config;
+use openblive_core::endpoints;
+use openblive_core::live_status::is_live_or_round_status;
+use openblive_core::models::UserRecord;
 use crate::state::{restore_session_from_current, AppState};
 use rand::rngs::OsRng;
 use rsa::{pkcs8::DecodePublicKey, Oaep, RsaPublicKey};
@@ -173,7 +173,7 @@ async fn refresh_cookie_with_official_flow(
     client: &BiliClient,
     timestamp: i64,
 ) -> Result<(), String> {
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} start refresh flow, refresh_token_len={}, {}",
         user.uid,
         user.refresh_token.len(),
@@ -198,7 +198,7 @@ async fn refresh_cookie_with_official_flow(
     } else {
         current_timestamp_millis()
     };
-    crate::runtime_log!("[auth][refresh] uid={} use timestamp={ts}", user.uid);
+    log::info!("[auth][refresh] uid={} use timestamp={ts}", user.uid);
     let correspond_path = build_correspond_path(ts)?;
     let correspond_url = format!("{}/correspond/1/{}", endpoints::www(""), correspond_path);
 
@@ -215,7 +215,7 @@ async fn refresh_cookie_with_official_flow(
             correspond_response.status()
         ));
     }
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} correspond ok, status={}",
         user.uid,
         correspond_response.status()
@@ -226,7 +226,7 @@ async fn refresh_cookie_with_official_flow(
         .map_err(|error| error.to_string())?;
     let refresh_csrf = extract_refresh_csrf(&html)
         .ok_or_else(|| "i18n.account.error.refresh_csrf_token_missing".to_string())?;
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} refresh_csrf extracted len={}",
         user.uid,
         refresh_csrf.len()
@@ -246,7 +246,7 @@ async fn refresh_cookie_with_official_flow(
         )
         .await
         .map_err(|error| error.to_string())?;
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} cookie/refresh response code={}, message={}",
         user.uid,
         refresh_value["code"].as_i64().unwrap_or(-1),
@@ -273,7 +273,7 @@ async fn refresh_cookie_with_official_flow(
     if let Some(next_csrf) = parse_cookie_value(&user.cookie, "bili_jct") {
         user.csrf = next_csrf;
     }
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} cookie updated after refresh, {}",
         user.uid,
         cookie_diagnostics(&user.cookie)
@@ -299,7 +299,7 @@ async fn refresh_cookie_with_official_flow(
         )
         .await
         .map_err(|error| error.to_string())?;
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} confirm/refresh response code={}, message={}",
         user.uid,
         confirm_value["code"].as_i64().unwrap_or(-1),
@@ -313,7 +313,7 @@ async fn refresh_cookie_with_official_flow(
         ));
     }
 
-    crate::runtime_log!(
+    log::info!(
         "[auth][refresh] uid={} refresh flow done, refresh_token_len={}",
         user.uid,
         user.refresh_token.len()
@@ -350,7 +350,7 @@ async fn bump_user_auth_fail_count(uid: &str, state: &AppState) -> u32 {
     };
     let now = chrono::Utc::now().timestamp();
     if user.last_auth_fail_at > 0 && now - user.last_auth_fail_at < AUTH_FAIL_COOLDOWN_SECS {
-        crate::runtime_log!(
+        log::info!(
             "[auth][check] uid={} auth_fail_count keep={} (within cooldown {}s)",
             uid,
             user.auth_fail_count,
@@ -360,7 +360,7 @@ async fn bump_user_auth_fail_count(uid: &str, state: &AppState) -> u32 {
     }
     user.last_auth_fail_at = now;
     user.auth_fail_count = user.auth_fail_count.saturating_add(1);
-    crate::runtime_log!(
+    log::info!(
         "[auth][check] uid={} auth_fail_count={}",
         uid,
         user.auth_fail_count
@@ -388,13 +388,13 @@ pub(super) async fn refresh_cookie_for_uid(
         return RefreshCookieResult::Missing;
     };
     if user.cookie.trim().is_empty() {
-        crate::runtime_log!(
+        log::info!(
             "[auth][check] uid={} local cookie missing, skip remote check",
             uid
         );
         return RefreshCookieResult::Failed("i18n.account.error.local_credential_empty".into());
     }
-    crate::runtime_log!(
+    log::info!(
         "[auth][check] uid={} begin refresh_profile={}, refresh_token_len={}, {}",
         uid,
         refresh_profile,
@@ -404,7 +404,7 @@ pub(super) async fn refresh_cookie_for_uid(
 
     let client = BiliClient::with_cookie(&user.cookie);
     if super::common::enrich_device_identity_for_uid(state, uid, &mut user.cookie).await {
-        crate::runtime_log!("[auth][check] uid={} device identity enriched during check", uid);
+        log::info!("[auth][check] uid={} device identity enriched during check", uid);
     }
 
     let csrf = parse_cookie_value(&user.cookie, "bili_jct").unwrap_or_default();
@@ -422,7 +422,7 @@ pub(super) async fn refresh_cookie_for_uid(
     {
         Ok(value) => value,
         Err(error) => {
-            crate::runtime_log!(
+            log::info!(
                 "[auth][check] uid={} cookie/info request error: {}",
                 uid,
                 error
@@ -430,7 +430,7 @@ pub(super) async fn refresh_cookie_for_uid(
             return RefreshCookieResult::Failed(error.to_string());
         }
     };
-    crate::runtime_log!(
+    log::info!(
         "[auth][check] uid={} cookie/info code={}, refresh={}, timestamp={}",
         uid,
         info["code"].as_i64().unwrap_or(-1),
@@ -443,7 +443,7 @@ pub(super) async fn refresh_cookie_for_uid(
         let msg = info["message"]
             .as_str()
             .unwrap_or("i18n.account.error.cookie_status_check_failed");
-        crate::runtime_log!(
+        log::info!(
             "[auth][check] cookie/info failed for uid {uid}: code={code}, msg={msg}, {}",
             cookie_diagnostics(&user.cookie)
         );
@@ -476,7 +476,7 @@ pub(super) async fn refresh_cookie_for_uid(
         if let Err(error) = refresh_cookie_with_official_flow(&mut user, &client, timestamp).await {
             let fail_count = bump_user_auth_fail_count(uid, state).await;
             clear_user_login_invalid_flag(uid, state).await;
-            crate::runtime_log!(
+            log::info!(
                 "[auth][refresh] uid={} refresh required but failed: {}",
                 uid,
                 error
@@ -506,11 +506,11 @@ pub(super) async fn refresh_cookie_for_uid(
     {
         Ok(value) => value,
         Err(error) => {
-            crate::runtime_warn!("[auth][check] uid={} nav request error: {}", uid, error);
+            log::warn!("[auth][check] uid={} nav request error: {}", uid, error);
             return RefreshCookieResult::Failed(error.to_string());
         }
     };
-    crate::runtime_log!(
+    log::info!(
         "[auth][check] uid={} nav code={}",
         uid,
         nav["code"].as_i64().unwrap_or(-1)
@@ -521,7 +521,7 @@ pub(super) async fn refresh_cookie_for_uid(
         let msg = nav["message"]
             .as_str()
             .unwrap_or("i18n.account.error.fetch_user_info_failed");
-        crate::runtime_log!(
+        log::info!(
             "[auth][check] nav failed for uid {uid}: code={code}, msg={msg}, {}",
             cookie_diagnostics(&user.cookie)
         );
@@ -553,7 +553,7 @@ pub(super) async fn refresh_cookie_for_uid(
     {
         Ok(value) => value,
         Err(error) => {
-            crate::runtime_log!(
+            log::info!(
                 "[auth][check] uid={} nav/stat request error: {}",
                 uid,
                 error
@@ -580,7 +580,7 @@ pub(super) async fn refresh_cookie_for_uid(
     if let Err(error) =
         refresh_avatar_cache(&client, &state.config_path, uid, &user.face).await
     {
-        crate::runtime_log!(
+        log::info!(
             "[auth][check] uid={} avatar cache refresh failed: {}",
             uid,
             error
@@ -597,7 +597,7 @@ pub(super) async fn refresh_cookie_for_uid(
 }
 
 pub(super) async fn refresh_accounts_batch(
-    app: &tauri::AppHandle,
+    host: &dyn openblive_core::host::RuntimeHost,
     state: &AppState,
     refresh_profile: bool,
 ) -> serde_json::Value {
@@ -610,27 +610,27 @@ pub(super) async fn refresh_accounts_batch(
     let mut failed: Vec<String> = Vec::new();
     let mut expired: Vec<String> = Vec::new();
     let mode = if refresh_profile { "profile" } else { "cookie" };
-    crate::runtime_log!("[auth][batch][{mode}] begin total={}", uids.len());
+    log::info!("[auth][batch][{mode}] begin total={}", uids.len());
     for uid in uids {
-        crate::runtime_log!("[auth][batch][{mode}] checking uid={}", uid);
+        log::info!("[auth][batch][{mode}] checking uid={}", uid);
         match refresh_cookie_for_uid(&uid, state, refresh_profile).await {
             RefreshCookieResult::Updated(_) => {
                 updated += 1;
-                crate::runtime_log!("[auth][batch][{mode}] uid={} updated", uid);
+                log::info!("[auth][batch][{mode}] uid={} updated", uid);
             }
             RefreshCookieResult::Missing => {}
             RefreshCookieResult::Invalid(msg) => {
                 expired.push(uid.clone());
                 failed.push(format!("{uid}: {msg}"));
-                crate::runtime_warn!("[auth][batch][{mode}] uid={} invalid: {}", uid, msg);
+                log::warn!("[auth][batch][{mode}] uid={} invalid: {}", uid, msg);
             }
             RefreshCookieResult::Failed(error) => {
                 failed.push(format!("{uid}: {error}"));
-                crate::runtime_warn!("[auth][batch][{mode}] uid={} failed: {}", uid, error);
+                log::warn!("[auth][batch][{mode}] uid={} failed: {}", uid, error);
             }
         }
     }
-    crate::runtime_log!(
+    log::info!(
         "[auth][batch][{mode}] done updated={}, expired={}, failed={}",
         updated,
         expired.len(),
@@ -655,11 +655,11 @@ pub(super) async fn refresh_accounts_batch(
     save_config(&state.config_path, &runtime.config, &state.master_key);
     drop(runtime);
 
-    crate::state_event::emit_accounts_changed(app, "account.refresh_batch");
+    crate::state_event::emit_accounts_changed(host, "account.refresh_batch");
 
     let status_reconcile = if refresh_profile {
         let value = reconcile_accounts_live_status_batch(state).await;
-        crate::runtime_log!("[auth][batch][profile] live status reconcile: {}", value);
+        log::info!("[auth][batch][profile] live status reconcile: {}", value);
         Some(value)
     } else {
         None
@@ -672,12 +672,12 @@ pub(super) async fn refresh_accounts_batch(
     })
 }
 
-pub(super) async fn refresh_all_account_profiles_inner(
-    app: &tauri::AppHandle,
+pub async fn refresh_all_account_profiles_inner(
+    host: &dyn openblive_core::host::RuntimeHost,
     state: &AppState,
 ) -> serde_json::Value {
     let _refresh_guard = state.auth_refresh_lock.lock().await;
-    refresh_accounts_batch(app, state, true).await
+    refresh_accounts_batch(host, state, true).await
 }
 
 #[cfg(test)]

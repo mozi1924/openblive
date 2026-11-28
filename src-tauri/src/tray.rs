@@ -1,5 +1,6 @@
-use crate::live_status::{resolve_live_status, LIVE_STATUS_LIVE, LIVE_STATUS_ROUND};
-use crate::state::AppState;
+use openblive_core::live_status::{resolve_live_status, LIVE_STATUS_LIVE, LIVE_STATUS_ROUND};
+use openblive_service::state::AppState;
+use crate::host::runtime_host;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::MenuEvent;
@@ -52,8 +53,8 @@ impl TrayMenuSnapshot {
     fn fallback() -> Self {
         Self {
             locale: "zh-CN".to_string(),
-            account_label: crate::i18n::tr("zh-CN", "tray.account.loading"),
-            live_status_label: crate::i18n::tr("zh-CN", "tray.live.loading"),
+            account_label: openblive_core::i18n::tr("zh-CN", "tray.account.loading"),
+            live_status_label: openblive_core::i18n::tr("zh-CN", "tray.live.loading"),
             logged_in: false,
         }
     }
@@ -101,19 +102,19 @@ fn read_tray_menu_snapshot(app: &AppHandle) -> Option<TrayMenuSnapshot> {
     let account_label = match current_user {
         Some(user) if !user.login_invalid => format!(
             "{}: {} ({})",
-            crate::i18n::tr_config(&runtime.config, "tray.account.current"),
+            openblive_core::i18n::tr_config(&runtime.config, "tray.account.current"),
             user.uname,
             user.uid
         ),
-        _ => crate::i18n::tr_config(&runtime.config, "tray.account.logged_out"),
+        _ => openblive_core::i18n::tr_config(&runtime.config, "tray.account.logged_out"),
     };
     let live_status_label = if !logged_in {
-        crate::i18n::tr_config(&runtime.config, "tray.live.off")
+        openblive_core::i18n::tr_config(&runtime.config, "tray.live.off")
     } else {
         match resolve_live_status(runtime.session.live_status, runtime.session.is_live) {
-            LIVE_STATUS_LIVE => crate::i18n::tr_config(&runtime.config, "tray.live.on"),
-            LIVE_STATUS_ROUND => crate::i18n::tr_config(&runtime.config, "tray.live.round"),
-            _ => crate::i18n::tr_config(&runtime.config, "tray.live.off"),
+            LIVE_STATUS_LIVE => openblive_core::i18n::tr_config(&runtime.config, "tray.live.on"),
+            LIVE_STATUS_ROUND => openblive_core::i18n::tr_config(&runtime.config, "tray.live.round"),
+            _ => openblive_core::i18n::tr_config(&runtime.config, "tray.live.off"),
         }
     };
 
@@ -147,21 +148,21 @@ fn build_tray_menu(
     let toggle_window = MenuItem::with_id(
         app,
         MENU_TOGGLE_WINDOW,
-        crate::i18n::tr(&snapshot.locale, "tray.menu.toggle_window"),
+        openblive_core::i18n::tr(&snapshot.locale, "tray.menu.toggle_window"),
         true,
         None::<&str>,
     )?;
     let start_live = MenuItem::with_id(
         app,
         MENU_START_LIVE,
-        crate::i18n::tr(&snapshot.locale, "tray.menu.start_live"),
+        openblive_core::i18n::tr(&snapshot.locale, "tray.menu.start_live"),
         snapshot.logged_in,
         None::<&str>,
     )?;
     let stop_live = MenuItem::with_id(
         app,
         MENU_STOP_LIVE,
-        crate::i18n::tr(&snapshot.locale, "tray.menu.stop_live"),
+        openblive_core::i18n::tr(&snapshot.locale, "tray.menu.stop_live"),
         snapshot.logged_in,
         None::<&str>,
     )?;
@@ -169,7 +170,7 @@ fn build_tray_menu(
     let quit = MenuItem::with_id(
         app,
         MENU_QUIT,
-        crate::i18n::tr(&snapshot.locale, "tray.menu.quit"),
+        openblive_core::i18n::tr(&snapshot.locale, "tray.menu.quit"),
         true,
         None::<&str>,
     )?;
@@ -358,7 +359,7 @@ fn toggle_main_window_inner(app: &AppHandle) {
     if window.is_visible().unwrap_or(true) {
         let _ = window.hide();
         let _ =
-            app.save_window_state(crate::commands::managed_window_state_flags());
+            app.save_window_state(crate::window::managed_window_state_flags());
         apply_hidden_window_dock_policy(app);
     } else {
         reveal_main_window_inner(app);
@@ -436,7 +437,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     let builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip(crate::i18n::tr(&snapshot.locale, "tray.tooltip"));
+        .tooltip(openblive_core::i18n::tr(&snapshot.locale, "tray.tooltip"));
 
     #[cfg(target_os = "macos")]
     let builder = builder.icon_templated(icon);
@@ -463,16 +464,16 @@ pub fn on_tray_menu_event(app: &AppHandle, event: &MenuEvent) {
             let app_handle = app.clone();
             tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
-                match crate::commands::start_live_flow_inner(&app_handle, &state).await {
+                match openblive_service::live::flow::start_live_flow_inner(&runtime_host(&app_handle), &state).await {
                     Ok(value) if value["code"].as_i64().unwrap_or(-1) == 0 => {
-                        crate::runtime_log!("[tray] start live flow success");
+                        log::info!("[tray] start live flow success");
                     }
                     Ok(value) => {
-                        crate::runtime_log!("[tray] start live flow non-zero response: {}", value);
+                        log::info!("[tray] start live flow non-zero response: {}", value);
                         reveal_main_window(&app_handle);
                     }
                     Err(error) => {
-                        crate::runtime_warn!("[tray] start live flow failed: {error}");
+                        log::warn!("[tray] start live flow failed: {error}");
                         reveal_main_window(&app_handle);
                     }
                 }
@@ -483,11 +484,11 @@ pub fn on_tray_menu_event(app: &AppHandle, event: &MenuEvent) {
             let app_handle = app.clone();
             tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
-                if let Err(error) = crate::commands::stop_live_flow_inner(&app_handle, &state).await
+                if let Err(error) = openblive_service::live::flow::stop_live_flow_inner(&runtime_host(&app_handle), &state).await
                 {
-                    crate::runtime_warn!("[tray] stop live flow failed: {error}");
+                    log::warn!("[tray] stop live flow failed: {error}");
                 } else {
-                    crate::runtime_log!("[tray] stop live flow success");
+                    log::info!("[tray] stop live flow success");
                 }
                 refresh_tray_menu(&app_handle);
             });
@@ -524,7 +525,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 api.prevent_close();
                 let _ = window.hide();
                 let _ = window.app_handle().save_window_state(
-                    crate::commands::managed_window_state_flags(),
+                    crate::window::managed_window_state_flags(),
                 );
                 apply_hidden_window_dock_policy(window.app_handle());
             }

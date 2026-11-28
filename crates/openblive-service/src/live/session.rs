@@ -1,5 +1,5 @@
-use crate::live_status::{is_live_or_round_status, normalize_live_status};
-use crate::models::SessionState;
+use openblive_core::live_status::{is_live_or_round_status, normalize_live_status};
+use openblive_core::models::SessionState;
 use crate::state::RuntimeState;
 
 pub(crate) fn current_timestamp() -> i64 {

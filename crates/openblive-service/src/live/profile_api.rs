@@ -7,23 +7,22 @@ use super::profile::{
 };
 use super::profile_sync::fetch_pre_live_info;
 use super::session::{current_timestamp, resolve_current_auth_context};
-use crate::config::save_config;
-use crate::constants::CmdResult;
-use crate::cover_cache::ensure_cover_data_url;
-use crate::endpoints;
-use crate::models::{
+use openblive_core::config::save_config;
+use openblive_core::constants::CmdResult;
+use openblive_bili::cover_cache::ensure_cover_data_url;
+use openblive_core::endpoints;
+use openblive_core::models::{
     sync_live_profile_state_defaults, AddLiveTagReq, CreateLiveReserveReq, GetCoverDataUrlReq,
     GetLiveCoverAdviceReq, RemoveLiveTagReq, UpdateAreaReq, UpdateLiveCoverReq, UpdateRoomNewsReq,
     UpdateTagsReq, UpdateTitleReq, UploadLiveCoverFileReq, UploadLiveCoverReq,
 };
-use crate::response::wrap_ok;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use base64::Engine;
 use rand::{distributions::Alphanumeric, Rng};
 use reqwest::multipart::{Form, Part};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
-use tauri::State;
 
 #[derive(Clone)]
 struct LiveTagEntry {
@@ -224,7 +223,7 @@ async fn apply_tag_profile_snapshot(
     })
 }
 
-pub(crate) async fn get_partitions(state: State<'_, AppState>) -> CmdResult {
+pub async fn get_partitions(state: &AppState) -> CmdResult {
     let value = state
         .client
         .get_json(
@@ -265,7 +264,7 @@ pub(crate) async fn get_partitions(state: State<'_, AppState>) -> CmdResult {
     Ok(wrap_ok(json!(out)))
 }
 
-pub(crate) async fn get_live_cover_history(state: State<'_, AppState>) -> CmdResult {
+pub async fn get_live_cover_history(state: &AppState) -> CmdResult {
     let cookie = {
         let runtime = state.runtime.lock().await;
         let (_uid, _room_id, _csrf, cookie) = resolve_current_auth_context(&runtime)?;
@@ -327,9 +326,9 @@ pub(crate) async fn get_live_cover_history(state: State<'_, AppState>) -> CmdRes
     Ok(wrap_ok(json!({ "history": history })))
 }
 
-pub(crate) async fn get_live_cover_advice(
+pub async fn get_live_cover_advice(
     req: GetLiveCoverAdviceReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let cookie = {
         let runtime = state.runtime.lock().await;
@@ -382,9 +381,9 @@ pub(crate) async fn get_live_cover_advice(
     Ok(wrap_ok(advice))
 }
 
-pub(crate) async fn get_cover_data_url(
+pub async fn get_cover_data_url(
     req: GetCoverDataUrlReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let cover_url = normalize_cover_url(&req.cover_url);
     if cover_url.is_empty() {
@@ -436,9 +435,9 @@ pub fn process_cover_image_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(cursor.into_inner())
 }
 
-pub(crate) async fn upload_live_cover_file(
+pub async fn upload_live_cover_file(
     req: UploadLiveCoverFileReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let cookie = {
         let runtime = state.runtime.lock().await;
@@ -502,9 +501,9 @@ pub(crate) async fn upload_live_cover_file(
     })))
 }
 
-pub(crate) async fn upload_live_cover(
+pub async fn upload_live_cover(
     req: UploadLiveCoverReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let cookie = {
         let runtime = state.runtime.lock().await;
@@ -566,9 +565,9 @@ pub(crate) async fn upload_live_cover(
     })))
 }
 
-pub(crate) async fn update_live_cover(
+pub async fn update_live_cover(
     req: UpdateLiveCoverReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let cover = normalize_cover_url(&req.cover);
     if cover.is_empty() {
@@ -668,7 +667,7 @@ pub(crate) async fn update_live_cover(
     })))
 }
 
-pub(crate) async fn update_area(req: UpdateAreaReq, state: State<'_, AppState>) -> CmdResult {
+pub async fn update_area(req: UpdateAreaReq, state: &AppState) -> CmdResult {
     let (uid, room_id, csrf, cookie, area_id) = {
         let runtime = state.runtime.lock().await;
         let (uid, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
@@ -741,7 +740,7 @@ pub(crate) async fn update_area(req: UpdateAreaReq, state: State<'_, AppState>) 
     })))
 }
 
-pub(crate) async fn update_title(req: UpdateTitleReq, state: State<'_, AppState>) -> CmdResult {
+pub async fn update_title(req: UpdateTitleReq, state: &AppState) -> CmdResult {
     let (_uid, room_id, csrf, cookie) = {
         let runtime = state.runtime.lock().await;
         resolve_current_auth_context(&runtime)?
@@ -818,9 +817,9 @@ pub(crate) async fn update_title(req: UpdateTitleReq, state: State<'_, AppState>
     }
 }
 
-pub(crate) async fn update_room_news(
+pub async fn update_room_news(
     req: UpdateRoomNewsReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let content = req.content.trim().to_string();
     if content.chars().count() > 60 {
@@ -900,7 +899,7 @@ pub(crate) async fn update_room_news(
     })))
 }
 
-pub(crate) async fn create_live_reserve(
+pub async fn create_live_reserve(
     req: CreateLiveReserveReq,
     state: &AppState,
 ) -> CmdResult {
@@ -978,7 +977,7 @@ pub(crate) async fn create_live_reserve(
     })))
 }
 
-pub(crate) async fn update_live_tags(req: UpdateTagsReq, state: State<'_, AppState>) -> CmdResult {
+pub async fn update_live_tags(req: UpdateTagsReq, state: &AppState) -> CmdResult {
     let desired_tags = split_tags(&req.tags);
     let (uid, csrf, cookie) = {
         let runtime = state.runtime.lock().await;
@@ -1120,7 +1119,7 @@ pub(crate) async fn update_live_tags(req: UpdateTagsReq, state: State<'_, AppSta
     })))
 }
 
-pub(crate) async fn get_live_tags(state: State<'_, AppState>) -> CmdResult {
+pub async fn get_live_tags(state: &AppState) -> CmdResult {
     let (uid, cookie) = {
         let runtime = state.runtime.lock().await;
         let (uid, _room_id, _csrf, cookie) = resolve_current_auth_context(&runtime)?;
@@ -1154,7 +1153,7 @@ pub(crate) async fn get_live_tags(state: State<'_, AppState>) -> CmdResult {
     ))
 }
 
-pub(crate) async fn add_live_tag(req: AddLiveTagReq, state: State<'_, AppState>) -> CmdResult {
+pub async fn add_live_tag(req: AddLiveTagReq, state: &AppState) -> CmdResult {
     let tag = req.tag.trim().to_string();
     if tag.is_empty() {
         return Err("i18n.live.error.update_tags_add_failed".into());
@@ -1220,9 +1219,9 @@ pub(crate) async fn add_live_tag(req: AddLiveTagReq, state: State<'_, AppState>)
     })))
 }
 
-pub(crate) async fn remove_live_tag(
+pub async fn remove_live_tag(
     req: RemoveLiveTagReq,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> CmdResult {
     let target_tag = req.tag.trim().to_string();
     if target_tag.is_empty() {

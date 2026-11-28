@@ -1,13 +1,12 @@
-use crate::constants::CmdResult;
-use crate::host::TauriRuntimeHost;
-use crate::state::AppState;
+use crate::state::{AppState, RuntimeState};
 use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
+use openblive_core::constants::CmdResult;
+use openblive_core::host::RuntimeHost;
 use openblive_danmu::history::fetch_recent_danmu_messages;
 use openblive_danmu::monitor::{run_danmu_monitor_loop, DanmuMonitorParams};
 use openblive_danmu::DanmuPipelineContext;
 use serde_json::json;
 use std::sync::Arc;
-use tauri::AppHandle;
 
 pub(crate) async fn fetch_recent_danmu_messages_inner(
     state: &AppState,
@@ -45,12 +44,12 @@ pub(crate) async fn fetch_recent_danmu_messages_inner(
 }
 
 struct DanmuTaskGuard {
-    app: AppHandle,
+    host: Arc<dyn RuntimeHost>,
     state: AppState,
     task_id: u64,
 }
 
-fn clear_danmu_task_if_current(runtime: &mut crate::state::RuntimeState, task_id: u64) -> bool {
+fn clear_danmu_task_if_current(runtime: &mut RuntimeState, task_id: u64) -> bool {
     if runtime.danmu_task_id != task_id {
         return false;
     }
@@ -60,7 +59,7 @@ fn clear_danmu_task_if_current(runtime: &mut crate::state::RuntimeState, task_id
 
 impl Drop for DanmuTaskGuard {
     fn drop(&mut self) {
-        let app = self.app.clone();
+        let host = Arc::clone(&self.host);
         let state = self.state.clone();
         let task_id = self.task_id;
         tokio::spawn(async move {
@@ -69,13 +68,16 @@ impl Drop for DanmuTaskGuard {
                 clear_danmu_task_if_current(&mut runtime, task_id)
             };
             if should_emit_snapshot {
-                emit_runtime_snapshot(&app, &state, "danmu.cleanup").await;
+                emit_runtime_snapshot(host.as_ref(), &state, "danmu.cleanup").await;
             }
         });
     }
 }
 
-pub(crate) async fn start_danmu_monitor_inner(app: &AppHandle, state: &AppState) -> CmdResult {
+pub(crate) async fn start_danmu_monitor_inner(
+    host: &Arc<dyn RuntimeHost>,
+    state: &AppState,
+) -> CmdResult {
     let mut runtime = state.runtime.lock().await;
     if runtime
         .danmu_task
@@ -103,9 +105,9 @@ pub(crate) async fn start_danmu_monitor_inner(app: &AppHandle, state: &AppState)
     let client = state.client.clone();
 
     let state_for_cfg = state.clone();
-    let app_for_ws = app.clone();
+    let state_for_ws = state.clone();
     let pipeline = Arc::new(DanmuPipelineContext {
-        host: Arc::new(TauriRuntimeHost::new(app.clone())),
+        host: Arc::clone(host),
         client: client.clone(),
         config_path: state.config_path.clone(),
         config_provider: Arc::new(move || {
@@ -116,29 +118,29 @@ pub(crate) async fn start_danmu_monitor_inner(app: &AppHandle, state: &AppState)
                 .map(|guard| guard.config.clone())
         }),
         on_message: Arc::new(move |message| {
-            crate::ws_server::broadcast_danmu_message(&app_for_ws, message);
+            state_for_ws.broadcast_danmu_message(message);
         }),
     });
 
-    let app_for_reenter = app.clone();
-    let on_reenter = Arc::new(move |delay_secs: u64, host: &str, port: u64| {
+    let host_for_reenter = Arc::clone(host);
+    let on_reenter = Arc::new(move |delay_secs: u64, reenter_host: &str, port: u64| {
         emit_studio_state_event(
-            &app_for_reenter,
+            host_for_reenter.as_ref(),
             "danmu.reenter",
             "danmu.monitor",
             json!({
                 "delay_secs": delay_secs,
-                "host": host,
+                "host": reenter_host,
                 "port": port,
             }),
         );
     });
 
-    let app_handle_for_guard = app.clone();
+    let host_for_guard = Arc::clone(host);
     let state_for_guard = state.clone();
     runtime.danmu_task = Some(tokio::spawn(async move {
         let _guard = DanmuTaskGuard {
-            app: app_handle_for_guard,
+            host: host_for_guard,
             state: state_for_guard,
             task_id: current_task_id,
         };

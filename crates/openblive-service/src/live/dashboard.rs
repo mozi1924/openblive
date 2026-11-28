@@ -1,13 +1,12 @@
 use super::common::{error_message, is_auth_invalid_code, mark_current_user_login_invalid};
 use super::session::resolve_current_auth_context;
-use crate::constants::CmdResult;
-use crate::endpoints;
-use crate::response::wrap_ok;
+use openblive_core::constants::CmdResult;
+use openblive_core::endpoints;
+use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use chrono::{FixedOffset, TimeZone};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::State;
 
 const HISTORY_LIMIT: usize = 8;
 
@@ -111,7 +110,7 @@ enum DashboardFetchError {
     Recoverable(String),
 }
 
-pub async fn get_live_dashboard_snapshot_inner(state: State<'_, AppState>) -> CmdResult {
+pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
     let (uid, _room_id, _csrf, cookie) = {
         let runtime = state.runtime.lock().await;
         resolve_current_auth_context(&runtime)?
