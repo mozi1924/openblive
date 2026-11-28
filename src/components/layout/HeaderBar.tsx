@@ -8,7 +8,11 @@ type HeaderBarProps = {
   locale: LocaleSetting;
   headerDragRef: React.RefObject<HTMLElement | null>;
   onRefreshAccounts: () => Promise<void>;
-  onRefreshPartitions: () => Promise<void>;
+  onSyncStream: () => Promise<void>;
+  onRefreshDashboard: () => void;
+  accountsRefreshing?: boolean;
+  streamSyncing?: boolean;
+  dashboardRefreshing?: boolean;
   danmuCount: number;
   danmuOverlayVisible: boolean;
   liveOnlineRankPanelOpen: boolean;
@@ -25,7 +29,11 @@ export function HeaderBar({
   locale,
   headerDragRef,
   onRefreshAccounts,
-  onRefreshPartitions,
+  onSyncStream,
+  onRefreshDashboard,
+  accountsRefreshing = false,
+  streamSyncing = false,
+  dashboardRefreshing = false,
   danmuCount,
   danmuOverlayVisible,
   liveOnlineRankPanelOpen,
@@ -39,9 +47,12 @@ export function HeaderBar({
   const title = t(locale, `ui.header.title.${activeTab}`);
   const description = t(locale, `ui.header.desc.${activeTab}`);
   const showAccountRefresh = activeTab === "account";
-  const showPartitionSync = activeTab === "stream";
+  const showStreamSync = activeTab === "stream";
+  const showDashboardRefresh = activeTab === "dashboard";
   const showDanmuHeader = activeTab === "danmu";
-  const showDefaultActions = showAccountRefresh || showPartitionSync;
+  const showDefaultActions = showAccountRefresh || showStreamSync || showDashboardRefresh;
+  const headerActionButtonClass =
+    "flex items-center rounded-lg border border-white/8 bg-white/5 px-3 py-1.5 text-xs font-semibold text-gray-200 transition-all duration-200 active:scale-95 hover:border-bili-blue/30 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
     <header
@@ -128,22 +139,40 @@ export function HeaderBar({
 
           {showDefaultActions ? (
             <div data-tauri-drag-region="false" className="no-drag flex shrink-0 space-x-2">
-              {showPartitionSync ? (
+              {showStreamSync ? (
                 <button
-                  onClick={() => void onRefreshPartitions()}
-                  className="flex items-center rounded-lg border border-white/5 bg-white/5 px-3 py-1.5 text-xs text-gray-300 transition-all duration-200 active:scale-95 hover:border-white/10 hover:bg-white/10"
+                  type="button"
+                  disabled={streamSyncing}
+                  onClick={() => void onSyncStream()}
+                  className={headerActionButtonClass}
                 >
-                  <RefreshCw className="mr-1.5 h-3 w-3" />
-                  {t(locale, "ui.header.btn.sync_partitions")}
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${streamSyncing ? "animate-spin" : ""}`} />
+                  {t(locale, "ui.header.btn.sync_stream")}
+                </button>
+              ) : null}
+
+              {showDashboardRefresh ? (
+                <button
+                  type="button"
+                  disabled={dashboardRefreshing}
+                  onClick={onRefreshDashboard}
+                  className={headerActionButtonClass}
+                >
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${dashboardRefreshing ? "animate-spin" : ""}`} />
+                  {dashboardRefreshing
+                    ? t(locale, "ui.dashboard.refreshing")
+                    : t(locale, "ui.dashboard.refresh")}
                 </button>
               ) : null}
 
               {showAccountRefresh ? (
                 <button
+                  type="button"
+                  disabled={accountsRefreshing}
                   onClick={() => void onRefreshAccounts()}
-                  className="flex items-center rounded-lg border border-white/5 bg-white/5 px-3 py-1.5 text-xs text-gray-300 transition-all duration-200 active:scale-95 hover:border-white/10 hover:bg-white/10"
+                  className={headerActionButtonClass}
                 >
-                  <Users className="mr-1.5 h-3 w-3" />
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${accountsRefreshing ? "animate-spin" : ""}`} />
                   {t(locale, "ui.header.btn.refresh_accounts")}
                 </button>
               ) : null}

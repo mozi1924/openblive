@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { LocaleSetting } from "../../utils/i18n";
 import { t, tf } from "../../utils/i18n";
 import { formatDateTime } from "./formatters";
@@ -11,11 +11,37 @@ import { OverviewRadarPanel } from "./components/OverviewRadarPanel";
 type DashboardTabProps = {
   locale: LocaleSetting;
   currentUid: string | null;
+  refreshToken?: number;
+  onRefreshingChange?: (refreshing: boolean) => void;
 };
 
-export function DashboardTab({ locale, currentUid }: DashboardTabProps) {
+export function DashboardTab({
+  locale,
+  currentUid,
+  refreshToken = 0,
+  onRefreshingChange,
+}: DashboardTabProps) {
   const { snapshot, loading, refreshing, error, reload } =
     useDashboardData(currentUid);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+
+  useEffect(() => {
+    onRefreshingChange?.(refreshing);
+  }, [onRefreshingChange, refreshing]);
+
+  useEffect(() => {
+    return () => {
+      onRefreshingChange?.(false);
+    };
+  }, [onRefreshingChange]);
+
+  useEffect(() => {
+    if (refreshToken > 0) {
+      void reloadRef.current();
+    }
+  }, [refreshToken]);
+
   const activeSnapshot =
     snapshot && snapshot.current_uid === currentUid ? snapshot : null;
 
@@ -64,18 +90,6 @@ export function DashboardTab({ locale, currentUid }: DashboardTabProps) {
             </p>
           ) : null}
         </div>
-
-        <button
-          onClick={() => void reload()}
-          className="flex items-center rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-gray-200 transition hover:border-bili-blue/30 hover:bg-white/[0.07] hover:text-white"
-        >
-          <RefreshCw
-            className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-          />
-          {refreshing
-            ? t(locale, "ui.dashboard.refreshing")
-            : t(locale, "ui.dashboard.refresh")}
-        </button>
       </div>
 
       <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.25fr)]">

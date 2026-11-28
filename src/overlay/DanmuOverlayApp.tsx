@@ -263,7 +263,7 @@ export function DanmuOverlayApp() {
 
   return (
     <div
-      className="flex h-screen w-screen overflow-hidden rounded-[22px] text-[#eaf2ff]"
+      className="flex h-screen w-screen overflow-hidden rounded-[16px] text-[#eaf2ff]"
       style={{
         backgroundColor: `rgba(8, 12, 19, ${panelOpacityRatio})`,
       }}
@@ -271,20 +271,20 @@ export function DanmuOverlayApp() {
       <div className="relative flex h-full w-full flex-col">
         <header
           ref={headerDragRef}
-          className="drag-region flex items-center justify-between px-3 py-2.5"
+          className="drag-region flex items-center justify-between px-2.5 py-1.5"
         >
-          <div data-tauri-drag-region="false" className="flex items-center gap-2">
+          <div data-tauri-drag-region="false" className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void studioApi.hideDanmuOverlay()}
-              className="flex h-8 w-8 items-center justify-center rounded-full border text-gray-200 transition-all hover:bg-white/10"
+              className="flex h-6 w-6 items-center justify-center rounded-full border text-gray-200 transition-all hover:bg-white/10"
               style={{
                 backgroundColor: controlButtonBg,
                 borderColor: controlBorder,
               }}
               title={t(locale, "ui.overlay.hide")}
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
@@ -304,7 +304,7 @@ export function DanmuOverlayApp() {
                   setAlwaysOnTop((prev) => !prev);
                 }
               }}
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all ${
+              className={`flex h-6 w-6 items-center justify-center rounded-full border transition-all ${
                 alwaysOnTop
                   ? "border-bili-pink/40 bg-bili-pink/15 text-bili-pink"
                   : "text-gray-200 hover:bg-white/10"
@@ -319,27 +319,27 @@ export function DanmuOverlayApp() {
               }
               title={alwaysOnTop ? t(locale, "ui.overlay.unpin") : t(locale, "ui.overlay.pin")}
             >
-              <Pin className="h-4 w-4" />
+              <Pin className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.24em] text-gray-300">
-            <span className="inline-flex h-2 w-2 rounded-full bg-bili-blue shadow-[0_0_12px_rgba(0,174,236,0.85)]" />
+          <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-gray-300">
+            <span className="inline-flex h-1.5 w-1.5 rounded-full bg-bili-blue shadow-[0_0_10px_rgba(0,174,236,0.85)]" />
             Danmu Overlay
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-3 pb-2 app-scrollbar" style={{ contain: "content" }}>
+        <div className="flex-1 overflow-y-auto px-2 pb-1.5 app-scrollbar" style={{ contain: "content" }}>
           {orderedDanmus.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 text-[11px] text-gray-400">
+              <div className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-[11px] text-gray-400">
                 {t(locale, "ui.danmu.empty.title")}
               </div>
-              <p className="mt-3 max-w-[18rem] text-[10px] leading-5 text-gray-500">
+              <p className="mt-2 max-w-[16rem] text-[10px] leading-4 text-gray-500">
                 {t(locale, "ui.overlay.empty_hint")}
               </p>
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-0.5">
               {orderedDanmus.map((message) => (
                 <DanmuOverlayMessageRow
                   key={message.id}
@@ -354,7 +354,7 @@ export function DanmuOverlayApp() {
         </div>
 
         <div
-          className="border-t px-3 py-3"
+          className="border-t px-2 py-2"
           style={{
             borderColor: controlBorder,
           }}
@@ -429,7 +429,7 @@ export function DanmuOverlayApp() {
 
             <div
               data-tauri-drag-region="false"
-              className="flex items-center gap-2 rounded-[20px] border p-2"
+              className="flex items-center gap-1.5 rounded-xl border p-1"
               style={{
                 borderColor: controlBorder,
                 backgroundColor: composerSurface,
@@ -441,7 +441,7 @@ export function DanmuOverlayApp() {
                 onChange={(event) => setDanmuText(event.target.value)}
                 placeholder={t(locale, "ui.danmu.placeholder")}
                 rows={1}
-                className="selectable-text no-drag max-h-24 flex-1 resize-none bg-transparent px-2.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none app-scrollbar"
+                className="selectable-text no-drag max-h-20 flex-1 resize-none bg-transparent px-2 py-1 text-[11.5px] text-white placeholder-gray-500 focus:outline-none app-scrollbar"
                 onKeyDown={(event) => {
                   if (event.key === "Escape" && openPanel) {
                     event.preventDefault();
@@ -457,7 +457,7 @@ export function DanmuOverlayApp() {
               <button
                 type="button"
                 onClick={() => setOpenPanel((prev) => !prev)}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all ${
                   openPanel
                     ? "border-bili-blue/40 bg-bili-blue/15 text-bili-blue"
                     : "text-gray-400 hover:border-white/10 hover:bg-white/5 hover:text-white"
@@ -472,13 +472,13 @@ export function DanmuOverlayApp() {
                 }
                 title={t(locale, "ui.danmu.emoticon.toggle")}
               >
-                <SmilePlus className="h-4 w-4" />
+                <SmilePlus className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 disabled={!danmuText.trim() || submitting}
                 onClick={() => void submitDanmu()}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl transition-all ${
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-all ${
                   danmuText.trim() && !submitting
                     ? "bg-bili-blue text-white hover:bg-bili-blue/90 active:scale-95 shadow-[0_2px_8px_rgba(0,174,236,0.3)]"
                     : "cursor-not-allowed text-gray-600"
@@ -492,7 +492,7 @@ export function DanmuOverlayApp() {
                 }
                 title={t(locale, "ui.danmu.send")}
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>

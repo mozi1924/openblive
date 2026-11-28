@@ -139,8 +139,11 @@ pub async fn refresh_live_client_version(state: State<'_, AppState>) -> CmdResul
 }
 
 #[tauri::command]
-pub async fn sync_live_room_profile(state: State<'_, AppState>) -> CmdResult {
-    sync_live_room_profile_inner(state).await
+pub async fn sync_live_room_profile(
+    accept_remote: Option<bool>,
+    state: State<'_, AppState>,
+) -> CmdResult {
+    sync_live_room_profile_inner(accept_remote, state).await
 }
 
 #[tauri::command]

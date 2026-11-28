@@ -93,8 +93,11 @@ export const studioApi = {
       },
     }),
   syncLiveStatus: () => invokeCommand<Session>("sync_live_status"),
-  syncLiveRoomProfile: () =>
-    invokeCommand<LiveRoomProfile>("sync_live_room_profile"),
+  syncLiveRoomProfile: (acceptRemote?: boolean) =>
+    invokeCommand<LiveRoomProfile>(
+      "sync_live_room_profile",
+      acceptRemote !== undefined ? { acceptRemote } : undefined,
+    ),
   getLiveCoverHistory: () =>
     invokeCommand<GetLiveCoverHistoryResp>("get_live_cover_history"),
   getLiveCoverAdvice: (coverUrl: string) =>

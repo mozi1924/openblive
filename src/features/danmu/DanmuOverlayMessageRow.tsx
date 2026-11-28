@@ -36,7 +36,34 @@ const pickColorBySender = (sender: string) => {
   return palette[Math.abs(hash) % palette.length];
 };
 
-const renderInlineSegments = (message: DanmuMsg, locale: LocaleSetting, emoticonHeight = 18) => {
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
+export const formatOverlayCompactTime = (message: DanmuMsg): string => {
+  if (typeof message.created_at_ms === "number" && Number.isFinite(message.created_at_ms)) {
+    const date = new Date(message.created_at_ms);
+    if (!Number.isNaN(date.getTime())) {
+      return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    }
+  }
+  const rawTime = (message.time || "").trim();
+  const match = rawTime.match(/(\d{1,2}):(\d{2})/);
+  if (match) {
+    return `${match[1].padStart(2, "0")}:${match[2]}`;
+  }
+  return "";
+};
+
+export const formatOverlayDetailedTime = (message: DanmuMsg): string => {
+  if (typeof message.created_at_ms === "number" && Number.isFinite(message.created_at_ms)) {
+    const date = new Date(message.created_at_ms);
+    if (!Number.isNaN(date.getTime())) {
+      return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+    }
+  }
+  return (message.time || "").trim();
+};
+
+const renderInlineSegments = (message: DanmuMsg, locale: LocaleSetting, emoticonHeight = 16) => {
   if (!message.segments?.length) {
     return resolveBackendMessage(message.content, locale);
   }
@@ -148,15 +175,23 @@ function DanmuOverlayMessageRowBase({
   const content = resolveOverlayContent(message, locale);
   const senderTone = resolveSenderTone(message, currentUser, locale, localizedSender);
   const hasSender = localizedSender.length > 0 && !isEventStyleMessage(message);
+  const compactTime = formatOverlayCompactTime(message);
+  const detailedTime = formatOverlayDetailedTime(message);
   const isSending = message.status === "sending" || (message.optimistic && !message.send_failed && message.status !== "failed");
   const isFailed = Boolean(message.send_failed || message.status === "failed");
 
   return (
     <div
-      className={`rounded-xl px-2.5 py-1.5 text-[12px] leading-5 transition-colors hover:bg-white/[0.04] ${
+      title={detailedTime || undefined}
+      className={`group relative rounded-lg px-2 py-1 text-[11.5px] leading-[1.35] transition-colors hover:bg-white/[0.04] ${
         isFailed ? "text-red-300 bg-red-500/10" : isSending ? "text-gray-300 opacity-75" : "text-gray-100"
       }`}
     >
+      {compactTime ? (
+        <span className="mr-1.5 inline-block font-mono text-[10px] tabular-nums text-gray-500">
+          {compactTime}
+        </span>
+      ) : null}
       {hasSender ? (
         <span className={`font-black tracking-[0.01em] ${senderTone.className}`} style={senderTone.style}>
           {localizedSender}:
@@ -167,6 +202,14 @@ function DanmuOverlayMessageRowBase({
       {isFailed ? (
         <span className="ml-1 text-[10px] text-red-400 font-semibold">
           ({message.error_msg || t(locale, "ui.ctrl.send_failed_default")})
+        </span>
+      ) : null}
+      {detailedTime ? (
+        <span
+          aria-label="detailed-timestamp"
+          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-white/10 bg-[#0b1018]/95 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-gray-200 opacity-0 shadow-md transition-opacity group-hover:opacity-100"
+        >
+          {detailedTime}
         </span>
       ) : null}
     </div>

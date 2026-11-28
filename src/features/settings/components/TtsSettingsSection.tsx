@@ -187,6 +187,51 @@ export function TtsSettingsSection({
 
       {appConfig.tts_enabled && (
         <div className="space-y-4 pt-2">
+          {/* Test Speech Action Row */}
+          <div className="space-y-3 rounded-xl border border-white/6 bg-white/[0.02] p-4">
+            <label className="flex flex-col gap-2">
+              <span className="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-gray-400 uppercase">
+                <Play className="h-3.5 w-3.5 text-bili-blue" />
+                {t(locale, "ui.settings.tts.test.text")}
+              </span>
+              <input
+                className={inputClass}
+                value={testText}
+                onChange={(event) => setTestText(event.target.value)}
+                placeholder={t(locale, "ui.settings.tts.test.placeholder")}
+              />
+            </label>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-[10px] font-medium text-gray-500">
+                {t(locale, "ui.settings.tts.test.desc")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (playing) {
+                    void handleStopTest();
+                  } else {
+                    void handlePlayTest();
+                  }
+                }}
+                className={`flex h-9 min-w-[110px] items-center justify-center rounded-lg border px-4 text-xs font-bold transition-all active:scale-95 ${
+                  playing
+                    ? "border-red-500/40 bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                    : "border-bili-blue/30 bg-bili-blue/10 text-bili-blue hover:bg-bili-blue/20"
+                }`}
+              >
+                {playing ? (
+                  <Square className="mr-1.5 h-3 w-3 fill-current shrink-0" />
+                ) : (
+                  <Play className="mr-1.5 h-3.5 w-3.5 fill-current shrink-0" />
+                )}
+                {playing
+                  ? t(locale, "ui.settings.tts.test.stop")
+                  : t(locale, "ui.settings.tts.test.play")}
+              </button>
+            </div>
+          </div>
+
           {/* Main Controls Grid */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {/* Voice Selection */}
@@ -641,50 +686,6 @@ export function TtsSettingsSection({
             ) : null}
           </div>
 
-          {/* Test Speech Action Row */}
-          <div className="space-y-3 border-t border-white/6 pt-4">
-            <label className="flex flex-col gap-2">
-              <span className="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-gray-400 uppercase">
-                <Play className="h-3.5 w-3.5 text-bili-blue" />
-                {t(locale, "ui.settings.tts.test.text")}
-              </span>
-              <input
-                className={inputClass}
-                value={testText}
-                onChange={(event) => setTestText(event.target.value)}
-                placeholder={t(locale, "ui.settings.tts.test.placeholder")}
-              />
-            </label>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-[10px] font-medium text-gray-500">
-                {t(locale, "ui.settings.tts.test.desc")}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (playing) {
-                    void handleStopTest();
-                  } else {
-                    void handlePlayTest();
-                  }
-                }}
-                className={`flex h-9 min-w-[110px] items-center justify-center rounded-lg border px-4 text-xs font-bold transition-all active:scale-95 ${
-                  playing
-                    ? "border-red-500/40 bg-red-500/15 text-red-400 hover:bg-red-500/25"
-                    : "border-bili-blue/30 bg-bili-blue/10 text-bili-blue hover:bg-bili-blue/20"
-                }`}
-              >
-                {playing ? (
-                  <Square className="mr-1.5 h-3 w-3 fill-current shrink-0" />
-                ) : (
-                  <Play className="mr-1.5 h-3.5 w-3.5 fill-current shrink-0" />
-                )}
-                {playing
-                  ? t(locale, "ui.settings.tts.test.stop")
-                  : t(locale, "ui.settings.tts.test.play")}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </section>

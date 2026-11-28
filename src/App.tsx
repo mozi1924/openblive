@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import "./App.css";
 import { HeaderBar } from "./components/layout/HeaderBar";
 import { LogDrawer } from "./components/layout/LogDrawer";
@@ -28,6 +28,41 @@ function App() {
   const { actions, refs, state } = controller;
   const locale = (state.appConfig?.locale || "auto") as LocaleSetting;
   const liveSessionState = resolveSessionLiveState(state.session);
+  const [dashboardRefreshToken, setDashboardRefreshToken] = useState(0);
+  const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
+  const [streamSyncing, setStreamSyncing] = useState(false);
+  const [accountsRefreshing, setAccountsRefreshing] = useState(false);
+
+  const handleSyncStream = useCallback(async () => {
+    if (streamSyncing) {
+      return;
+    }
+    setStreamSyncing(true);
+    try {
+      await Promise.all([actions.syncLiveRoomProfile(), actions.loadPartitions()]);
+    } finally {
+      setStreamSyncing(false);
+    }
+  }, [actions, streamSyncing]);
+
+  const handleRefreshAccounts = useCallback(async () => {
+    if (accountsRefreshing) {
+      return;
+    }
+    setAccountsRefreshing(true);
+    try {
+      await actions.loadAccounts();
+      if (state.currentUser) {
+        await actions.refreshCurrentUser();
+      }
+    } finally {
+      setAccountsRefreshing(false);
+    }
+  }, [accountsRefreshing, actions, state.currentUser]);
+
+  const handleRefreshDashboard = useCallback(() => {
+    setDashboardRefreshToken((prev) => prev + 1);
+  }, []);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
@@ -50,8 +85,12 @@ function App() {
           activeTab={state.activeTab}
           locale={locale}
           headerDragRef={refs.headerDragRef}
-          onRefreshAccounts={actions.loadAccounts}
-          onRefreshPartitions={actions.loadPartitions}
+          onRefreshAccounts={handleRefreshAccounts}
+          onSyncStream={handleSyncStream}
+          onRefreshDashboard={handleRefreshDashboard}
+          accountsRefreshing={accountsRefreshing}
+          streamSyncing={streamSyncing}
+          dashboardRefreshing={dashboardRefreshing}
           danmuCount={state.danmus.length}
           danmuOverlayVisible={state.danmuOverlayVisible}
           liveOnlineRankPanelOpen={state.showLiveOnlineRankPanel}
@@ -83,7 +122,6 @@ function App() {
               onCancelQrcodeLogin={actions.cancelQrcodeLogin}
               onRequestLogout={actions.requestLogout}
               onPollLogin={actions.pollLogin}
-              onRefreshCurrentUser={actions.refreshCurrentUser}
               onSwitchAccount={actions.switchAccount}
             />
           )}
@@ -99,6 +137,8 @@ function App() {
               <DashboardTab
                 locale={locale}
                 currentUid={state.currentUser?.uid ?? null}
+                refreshToken={dashboardRefreshToken}
+                onRefreshingChange={setDashboardRefreshing}
               />
             </Suspense>
           )}
@@ -122,7 +162,6 @@ function App() {
                 onSelectHistoryCover: actions.selectHistoryCover,
                 onRemoveTag: actions.removeTag,
                 onCopyToClipboard: actions.copyToClipboard,
-                onSyncProfile: actions.syncLiveRoomProfile,
                 onStartLive: actions.startLive,
                 onStopLive: actions.stopLive,
                 onApplyRecentArea: actions.applyRecentArea,

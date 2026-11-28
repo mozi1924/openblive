@@ -1,7 +1,6 @@
 import {
   Compass,
   Radio,
-  RefreshCw,
   Trash2,
 } from "lucide-react";
 import type {
@@ -78,7 +77,6 @@ type StreamTabActions = {
   onSelectHistoryCover: (coverUrl: string, assetUrl?: string) => void;
   onRemoveTag: (tag: string) => void;
   onCopyToClipboard: (text: string, type: string) => Promise<void>;
-  onSyncProfile: () => Promise<void>;
   onStartLive: () => Promise<void>;
   onStopLive: () => Promise<void>;
   onApplyRecentArea: (parent: string, child: string) => void;
@@ -174,7 +172,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
     onSelectHistoryCover,
     onRemoveTag,
     onCopyToClipboard,
-    onSyncProfile,
     onStartLive,
     onStopLive,
     onApplyRecentArea,
@@ -233,14 +230,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
                   ROOM MANAGEMENT
                 </span>
               </div>
-              
-              <button
-                onClick={() => void onSyncProfile()}
-                className="flex h-9 items-center justify-center rounded-lg border border-white/8 bg-white/3 px-3.5 text-xs font-bold text-gray-300 transition-all hover:border-bili-blue/30 hover:bg-white/6 hover:text-white active:scale-95"
-              >
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                {t(locale, "ui.stream.sync_profile")}
-              </button>
             </div>
 
             <div className="space-y-5">

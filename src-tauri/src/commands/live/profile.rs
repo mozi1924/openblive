@@ -84,16 +84,17 @@ pub(crate) fn apply_profile_state_from_remote(
     cover_url: &str,
     cover_review: &str,
     cover_message: &str,
+    accept_remote_as_submitted: bool,
 ) {
     sync_live_profile_state_defaults(user);
     let now = chrono::Utc::now().timestamp();
     let normalized_cover_url = normalize_cover_url(cover_url);
-    let title_matches_submitted = user.live_profile_state.title.submitted == title;
 
-    if user.live_profile_state.title.submitted.is_empty() {
+    if accept_remote_as_submitted || user.live_profile_state.title.submitted.is_empty() {
         user.live_profile_state.title.submitted = title.to_string();
         user.last_title = title.to_string();
     }
+    let title_matches_submitted = user.live_profile_state.title.submitted == title;
     user.live_profile_state.title.effective = title.to_string();
     if title_matches_submitted {
         user.live_profile_state.title.transport = "synced".to_string();
@@ -110,8 +111,9 @@ pub(crate) fn apply_profile_state_from_remote(
     }
     user.live_profile_state.title.updated_at = now;
 
-    if user.live_profile_state.area.submitted_parent.is_empty()
-        && user.live_profile_state.area.submitted_child.is_empty()
+    if accept_remote_as_submitted
+        || (user.live_profile_state.area.submitted_parent.is_empty()
+            && user.live_profile_state.area.submitted_child.is_empty())
     {
         user.live_profile_state.area.submitted_parent = parent.to_string();
         user.live_profile_state.area.submitted_child = child.to_string();
@@ -149,7 +151,7 @@ pub(crate) fn apply_profile_state_from_remote(
     }
     user.live_profile_state.area.updated_at = now;
 
-    if user.live_profile_state.tags.submitted.is_empty() && !tags.is_empty() {
+    if accept_remote_as_submitted || (user.live_profile_state.tags.submitted.is_empty() && !tags.is_empty()) {
         user.live_profile_state.tags.submitted = tags.to_vec();
         user.last_tags = tags.to_vec();
     }
@@ -165,7 +167,7 @@ pub(crate) fn apply_profile_state_from_remote(
     }
     user.live_profile_state.tags.updated_at = now;
 
-    if user.live_profile_state.cover.submitted.is_empty() {
+    if accept_remote_as_submitted || user.live_profile_state.cover.submitted.is_empty() {
         user.live_profile_state.cover.submitted = normalized_cover_url.clone();
         user.last_cover = normalized_cover_url.clone();
     }
@@ -188,7 +190,8 @@ pub(crate) fn apply_profile_state_from_remote(
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_cover_url;
+    use super::{apply_profile_state_from_remote, normalize_cover_url};
+    use crate::models::UserRecord;
 
     #[test]
     fn normalize_cover_url_upgrades_http_and_protocol_relative_urls() {
@@ -204,5 +207,67 @@ mod tests {
             normalize_cover_url("https://i0.hdslb.com/bfs/live/demo.jpg"),
             "https://i0.hdslb.com/bfs/live/demo.jpg"
         );
+    }
+
+    #[test]
+    fn initial_remote_sync_with_empty_submitted_marks_title_synced() {
+        let mut user = UserRecord::default();
+        apply_profile_state_from_remote(
+            &mut user,
+            "My Live Title",
+            "网游",
+            "英雄联盟",
+            Some(86),
+            &["开黑".to_string()],
+            "https://i0.hdslb.com/bfs/live/cover.jpg",
+            "approved",
+            "",
+            false,
+        );
+
+        assert_eq!(user.live_profile_state.title.submitted, "My Live Title");
+        assert_eq!(user.live_profile_state.title.effective, "My Live Title");
+        assert_eq!(user.live_profile_state.title.transport, "synced");
+        assert_eq!(user.live_profile_state.title.message, "");
+        assert_eq!(user.live_profile_state.cover.transport, "synced");
+    }
+
+    #[test]
+    fn explicit_remote_sync_reconciles_conflicting_submitted_fields() {
+        let mut user = UserRecord::default();
+        user.live_profile_state.title.submitted = "Old Title".to_string();
+        user.live_profile_state.area.submitted_parent = "娱乐".to_string();
+        user.live_profile_state.area.submitted_child = "聊天电台".to_string();
+        user.live_profile_state.area.submitted_area_id = Some(21);
+        user.live_profile_state.tags.submitted = vec!["旧标签".to_string()];
+        user.live_profile_state.cover.submitted = "https://i0.hdslb.com/bfs/live/old.jpg".to_string();
+
+        apply_profile_state_from_remote(
+            &mut user,
+            "Remote Title",
+            "网游",
+            "英雄联盟",
+            Some(86),
+            &["新标签".to_string()],
+            "http://i0.hdslb.com/bfs/live/new.jpg",
+            "approved",
+            "",
+            true,
+        );
+
+        assert_eq!(user.live_profile_state.title.transport, "synced");
+        assert_eq!(user.live_profile_state.title.submitted, "Remote Title");
+        assert_eq!(user.live_profile_state.title.message, "");
+        assert_eq!(user.live_profile_state.area.transport, "synced");
+        assert_eq!(user.live_profile_state.area.submitted_parent, "网游");
+        assert_eq!(user.live_profile_state.area.submitted_child, "英雄联盟");
+        assert_eq!(user.live_profile_state.tags.transport, "synced");
+        assert_eq!(user.live_profile_state.tags.submitted, vec!["新标签".to_string()]);
+        assert_eq!(user.live_profile_state.cover.transport, "synced");
+        assert_eq!(
+            user.live_profile_state.cover.submitted,
+            "https://i0.hdslb.com/bfs/live/new.jpg"
+        );
+        assert_eq!(user.last_cover, "https://i0.hdslb.com/bfs/live/new.jpg");
     }
 }

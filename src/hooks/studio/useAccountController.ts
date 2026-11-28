@@ -264,7 +264,9 @@ export function useAccountController({
     const requestUid = activeUidRef.current;
     const coverDraftVersionAtRequest = coverDraftVersionRef.current;
     try {
-      const res = await studioApi.syncLiveRoomProfile();
+      const res = await (forceAllDrafts
+        ? studioApi.syncLiveRoomProfile(true)
+        : studioApi.syncLiveRoomProfile());
       if (res.code !== 0 || !res.data) {
         return null;
       }

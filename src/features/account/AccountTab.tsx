@@ -14,7 +14,6 @@ type AccountTabProps = {
   onCancelQrcodeLogin: () => void;
   onRequestLogout: (user: User, current: boolean) => Promise<void>;
   onPollLogin: () => Promise<void>;
-  onRefreshCurrentUser: () => Promise<void>;
   onSwitchAccount: (uid: string) => Promise<void>;
 };
 
@@ -29,7 +28,6 @@ export function AccountTab({
   onCancelQrcodeLogin,
   onRequestLogout,
   onPollLogin,
-  onRefreshCurrentUser,
   onSwitchAccount,
 }: AccountTabProps) {
   const switchableAccounts = accounts.filter((user) => user.uid !== currentUser?.uid);
@@ -83,14 +81,6 @@ export function AccountTab({
                     UID: {currentUser.uid}
                   </p>
                 </div>
-                
-                <button
-                  onClick={() => void onRefreshCurrentUser()}
-                  className="rounded-lg border border-white/5 bg-white/5 p-2 text-gray-400 transition-all duration-150 active:scale-95 hover:bg-white/10 hover:text-white"
-                  title={t(locale, "ui.account.refresh_user")}
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </button>
               </div>
 
               {/* Stats Grid */}

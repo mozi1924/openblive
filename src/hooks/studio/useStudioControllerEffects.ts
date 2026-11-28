@@ -106,12 +106,31 @@ export function useStudioControllerEffects({
   retryStartLive,
 }: UseStudioControllerEffectsParams) {
   useEffect(() => {
-    coverDirtyRef.current = normalizeCoverValue(cover) !== normalizeCoverValue(profileState.cover.submitted);
-    titleDirtyRef.current = title.trim() !== profileState.title.submitted.trim();
+    const normalizedCover = normalizeCoverValue(cover);
+    const normalizedSubmittedCover = normalizeCoverValue(profileState.cover.submitted);
+    const normalizedEffectiveCover = normalizeCoverValue(profileState.cover.effective);
+    const trimmedTitle = title.trim();
+    const submittedTitle = profileState.title.submitted.trim();
+    const effectiveTitle = profileState.title.effective.trim();
+    const tagsKey = tagsToKey(tags);
+    const submittedTagsKey = tagsToKey(profileState.tags.submitted);
+    const effectiveTagsKey = tagsToKey(profileState.tags.effective);
+
+    coverDirtyRef.current =
+      normalizedCover !== normalizedSubmittedCover &&
+      (!normalizedEffectiveCover || normalizedCover !== normalizedEffectiveCover);
+    titleDirtyRef.current =
+      trimmedTitle !== submittedTitle &&
+      (!effectiveTitle || trimmedTitle !== effectiveTitle);
     areaDirtyRef.current =
-      parent !== profileState.area.submitted_parent ||
-      child !== profileState.area.submitted_child;
-    tagsDirtyRef.current = tagsToKey(tags) !== tagsToKey(profileState.tags.submitted);
+      (parent !== profileState.area.submitted_parent ||
+        child !== profileState.area.submitted_child) &&
+      (!profileState.area.effective_parent ||
+        parent !== profileState.area.effective_parent ||
+        child !== profileState.area.effective_child);
+    tagsDirtyRef.current =
+      tagsKey !== submittedTagsKey &&
+      tagsKey !== effectiveTagsKey;
   }, [child, cover, parent, profileState, tags, title, coverDirtyRef, titleDirtyRef, areaDirtyRef, tagsDirtyRef]);
 
   useEffect(

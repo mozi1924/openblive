@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { DanmuOverlayMessageRow } from "./DanmuOverlayMessageRow";
 import type { DanmuMsg, User } from "../../types/studio";
 
@@ -14,11 +14,17 @@ const currentUser: User = {
 };
 
 describe("DanmuOverlayMessageRow", () => {
-  it("renders a plain danmu row with inline emoticons", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("renders a plain danmu row with compact timestamp, detailed hover timestamp, and inline emoticons", () => {
+    const createdAtMs = new Date(2026, 10, 29, 12, 34, 56).getTime();
     const message: DanmuMsg = {
       id: "1",
       type: "danmu",
-      time: "12:00:00",
+      time: "12:34:56",
+      created_at_ms: createdAtMs,
       sender: "Viewer",
       content: "hello [doge]",
       segments: [
@@ -40,12 +46,16 @@ describe("DanmuOverlayMessageRow", () => {
       <DanmuOverlayMessageRow message={message} currentUser={currentUser} locale="zh-CN" />,
     );
 
+    expect(container.textContent).toContain("12:34");
     expect(container.textContent).toContain("Viewer:");
     expect(container.textContent).toContain("hello");
     expect(screen.getByAltText("[doge]")).toBeTruthy();
+    const row = container.firstElementChild as HTMLElement;
+    expect(row.getAttribute("title")).toBe("2026-11-29 12:34:56");
+    expect(screen.getByLabelText("detailed-timestamp").textContent).toBe("2026-11-29 12:34:56");
   });
 
-  it("flattens system style messages into a single line", () => {
+  it("flattens system style messages without a sender prefix", () => {
     const message: DanmuMsg = {
       id: "2",
       type: "system",
@@ -58,8 +68,9 @@ describe("DanmuOverlayMessageRow", () => {
       <DanmuOverlayMessageRow message={message} currentUser={currentUser} locale="zh-CN" />,
     );
 
+    expect(container.textContent).toContain("12:00");
     expect(container.textContent).toContain("直播已开始");
-    expect(container.textContent).not.toContain(":");
+    expect(screen.getByLabelText("detailed-timestamp").textContent).toBe("12:00:01");
   });
 
   it("hides sender prefix for interact events", () => {

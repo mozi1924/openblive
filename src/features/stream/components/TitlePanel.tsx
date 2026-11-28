@@ -1,6 +1,6 @@
 import type { LiveProfileState } from "../../../types/studio";
 import type { LocaleSetting } from "../../../utils/i18n";
-import { t, tf } from "../../../utils/i18n";
+import { resolveBackendMessage, t, tf } from "../../../utils/i18n";
 
 type TitlePanelProps = {
   locale: LocaleSetting;
@@ -62,7 +62,7 @@ export function TitlePanel({
       </div>
       {titleAuditDetail && (
         <p className="text-[10px] leading-relaxed text-amber-200/90 font-medium">
-          {titleAuditDetail} · {profileState.title.message}
+          {titleAuditDetail} · {resolveBackendMessage(profileState.title.message, locale)}
         </p>
       )}
     </form>

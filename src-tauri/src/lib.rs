@@ -170,7 +170,7 @@ pub fn run() {
                 };
                 if is_logged_in {
                     commands::sync_live_status_runtime(&state).await;
-                    if let Err(err) = commands::sync_live_room_profile_runtime(&state).await {
+                    if let Err(err) = commands::sync_live_room_profile_runtime(&state, false).await {
                         crate::runtime_warn!("[startup][profile] sync failed: {err}");
                     }
                     if let Err(err) = commands::get_live_emoticons_inner(&state).await {
@@ -192,7 +192,7 @@ pub fn run() {
                     if is_logged_in {
                         let session = commands::sync_live_status_runtime(&state).await;
                         if tick_count % 2 == 0 {
-                            if let Err(err) = commands::sync_live_room_profile_runtime(&state).await {
+                            if let Err(err) = commands::sync_live_room_profile_runtime(&state, false).await {
                                 crate::runtime_warn!("[background][profile] sync failed: {err}");
                             }
                         }

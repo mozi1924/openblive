@@ -362,15 +362,37 @@ export function useStudioController() {
   } = danmuVoteController;
 
   const dirtyStatus = useMemo(
-    () => ({
-      cover: normalizeCoverValue(cover) !== normalizeCoverValue(profileState.cover.submitted),
-      title: title.trim() !== profileState.title.submitted.trim(),
-      area:
-        parent !== profileState.area.submitted_parent ||
-        child !== profileState.area.submitted_child,
-      tags: tagsToKey(tags) !== tagsToKey(profileState.tags.submitted),
-    }),
-    [child, cover, parent, profileState, tags, title],
+    () => {
+      const normalizedCover = normalizeCoverValue(cover);
+      const normalizedSubmittedCover = normalizeCoverValue(profileState.cover.submitted);
+      const normalizedEffectiveCover = normalizeCoverValue(profileState.cover.effective);
+      const trimmedTitle = title.trim();
+      const submittedTitle = profileState.title.submitted.trim();
+      const effectiveTitle = profileState.title.effective.trim();
+      const tagsKey = tagsToKey(tags);
+      const submittedTagsKey = tagsToKey(profileState.tags.submitted);
+      const effectiveTagsKey = tagsToKey(profileState.tags.effective);
+
+      return {
+        cover:
+          Boolean(pendingCoverUpload) ||
+          (normalizedCover !== normalizedSubmittedCover &&
+            (!normalizedEffectiveCover || normalizedCover !== normalizedEffectiveCover)),
+        title:
+          trimmedTitle !== submittedTitle &&
+          (!effectiveTitle || trimmedTitle !== effectiveTitle),
+        area:
+          (parent !== profileState.area.submitted_parent ||
+            child !== profileState.area.submitted_child) &&
+          (!profileState.area.effective_parent ||
+            parent !== profileState.area.effective_parent ||
+            child !== profileState.area.effective_child),
+        tags:
+          tagsKey !== submittedTagsKey &&
+          tagsKey !== effectiveTagsKey,
+      };
+    },
+    [child, cover, parent, pendingCoverUpload, profileState, tags, title],
   );
 
   const hasUnsavedChanges = useMemo(() => {

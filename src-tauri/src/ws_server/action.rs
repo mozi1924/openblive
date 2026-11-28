@@ -26,7 +26,7 @@ pub async fn dispatch_action(
         }
 
         "profile.sync" | "sync.profile" => {
-            invoke_cmd(crate::commands::sync_live_room_profile_runtime(&state).await)
+            invoke_cmd(crate::commands::sync_live_room_profile_runtime(&state, false).await)
         }
         "profile.title.update" => {
             let req: UpdateTitleReq = serde_json::from_value(params)

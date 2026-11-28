@@ -186,7 +186,7 @@ pub async fn sync_live_status(state: State<'_, AppState>) -> CmdResult {
     Ok(wrap_ok(serde_json::to_value(session).unwrap()))
 }
 
-pub async fn sync_live_room_profile_runtime(state: &AppState) -> CmdResult {
+pub async fn sync_live_room_profile_runtime(state: &AppState, accept_remote: bool) -> CmdResult {
     let (uid, user) = {
         let runtime = state.runtime.lock().await;
         let uid = runtime
@@ -295,6 +295,7 @@ pub async fn sync_live_room_profile_runtime(state: &AppState) -> CmdResult {
                     &remote_cover,
                     &cover_review,
                     &cover_message,
+                    accept_remote,
                 );
                 if !room_id.is_empty() {
                     current.room_id = room_id.clone();
@@ -380,7 +381,10 @@ pub async fn sync_live_room_profile_runtime(state: &AppState) -> CmdResult {
     }
 }
 
-pub async fn sync_live_room_profile(state: State<'_, AppState>) -> CmdResult {
-    sync_live_room_profile_runtime(&state).await
+pub async fn sync_live_room_profile(
+    accept_remote: Option<bool>,
+    state: State<'_, AppState>,
+) -> CmdResult {
+    sync_live_room_profile_runtime(&state, accept_remote.unwrap_or(false)).await
 }
 
