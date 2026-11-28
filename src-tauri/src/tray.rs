@@ -436,11 +436,12 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     let builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip(crate::i18n::tr(&snapshot.locale, "tray.tooltip"))
-        .icon(icon);
+        .tooltip(crate::i18n::tr(&snapshot.locale, "tray.tooltip"));
 
     #[cfg(target_os = "macos")]
-    let builder = builder.icon_as_template(true);
+    let builder = builder.icon_templated(icon);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.icon(icon);
 
     let _tray = builder.build(app)?;
     {
