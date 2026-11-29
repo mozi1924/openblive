@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/openblive.svg" width="128" height="128" alt="OpenBLive Studio Logo" />
+  <img src="packages/studio/public/openblive.svg" width="128" height="128" alt="OpenBLive Studio Logo" />
 </p>
 
 <h1 align="center">OpenBLive Studio</h1>
