@@ -1,0 +1,378 @@
+import { useCallback } from "react";
+import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
+import { studioApi } from "../../services/studioApi";
+import type { ConfirmRequestPayload } from "../../types/confirm";
+import type { ActiveTab, DanmuMsg, StreamInfo, User } from "../../types/studio";
+import { createLiveEmoticonIndex, createSelfDanmuMessage } from "../../utils/danmu";
+import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import { clearLiveStreamInfoCache, saveLiveStreamInfoCache } from "../../utils/liveStreamCache";
+import type { RecentArea, StartLiveSource } from "./controllerHelpers";
+
+type UseLiveBroadcastActionsParams = {
+  localeSetting: LocaleSetting;
+  append: (line: string) => void;
+  activeUidRef: MutableRefObject<string | null>;
+  requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
+  requestAlert: (payload: ConfirmRequestPayload) => Promise<void>;
+  revealMainWindowForAction: () => Promise<void>;
+  hasUnsavedChanges: boolean;
+  unsavedItems: string[];
+  danmuText: string;
+  currentUser: User | null;
+  liveEmoticonMap: ReturnType<typeof createLiveEmoticonIndex>;
+  setActiveTab: Dispatch<SetStateAction<ActiveTab>>;
+  setShowFaceModal: Dispatch<SetStateAction<boolean>>;
+  setFaceQr: Dispatch<SetStateAction<string>>;
+  setFaceQrContent: Dispatch<SetStateAction<string>>;
+  setRtmp: Dispatch<SetStateAction<StreamInfo | null>>;
+  setRecentAreas: Dispatch<SetStateAction<RecentArea[]>>;
+  setDanmuListening: Dispatch<SetStateAction<boolean>>;
+  setDanmus: Dispatch<SetStateAction<DanmuMsg[]>>;
+  setDanmuText: Dispatch<SetStateAction<string>>;
+  refreshSession: () => Promise<void>;
+  loadLinkageStatus: () => Promise<void>;
+  pendingLiveFlowHintSkipRef: MutableRefObject<"start" | "stop" | null>;
+};
+
+/**
+ * Manages broadcast lifecycle (start/stop live, face-auth QR) and danmu monitor/send actions.
+ */
+export function useLiveBroadcastActions({
+  localeSetting,
+  append,
+  activeUidRef,
+  requestConfirm,
+  requestAlert,
+  revealMainWindowForAction,
+  hasUnsavedChanges,
+  unsavedItems,
+  danmuText,
+  currentUser,
+  liveEmoticonMap,
+  setActiveTab,
+  setShowFaceModal,
+  setFaceQr,
+  setFaceQrContent,
+  setRtmp,
+  setRecentAreas,
+  setDanmuListening,
+  setDanmus,
+  setDanmuText,
+  refreshSession,
+  loadLinkageStatus,
+  pendingLiveFlowHintSkipRef,
+}: UseLiveBroadcastActionsParams) {
+  const resolveFaceQrImage = useCallback(async (qr: string) => {
+    const content = qr.trim();
+    if (!content) {
+      return {
+        content: "",
+        imageSrc: "",
+      };
+    }
+    try {
+      const res = await studioApi.renderQrcode(content, 220, 2);
+      if (res.code === 0 && res.data) {
+        return {
+          content: res.data.content || content,
+          imageSrc: res.data.image_src || "",
+        };
+      }
+    } catch {
+      // no-op
+    }
+    return {
+      content,
+      imageSrc: "",
+    };
+  }, []);
+
+  const startLive = useCallback(async (source: StartLiveSource = "manual") => {
+    const requestUid = activeUidRef.current;
+    if (source === "tray") {
+      setActiveTab("stream");
+      await revealMainWindowForAction();
+    }
+    if (source !== "face_retry") {
+      const confirmed = await requestConfirm({
+        title: t(localeSetting, "ui.stream.start"),
+        description: t(localeSetting, "ui.stream.confirm.start"),
+        confirmText: t(localeSetting, "ui.stream.start"),
+        tone: "primary",
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    if (hasUnsavedChanges) {
+      const warning = tf(localeSetting, "ui.ctrl.unsaved_warning", { items: unsavedItems.join("、") });
+      append(warning);
+      setActiveTab("stream");
+      if (source === "tray") {
+        await revealMainWindowForAction();
+      }
+      await requestAlert({
+        title: t(localeSetting, "ui.profile.unsaved"),
+        description: warning,
+        confirmText: t(localeSetting, "ui.confirm.ok"),
+        tone: "danger",
+      });
+      return;
+    }
+
+    pendingLiveFlowHintSkipRef.current = "start";
+    try {
+      const res = await studioApi.startLiveFlow();
+      if (requestUid !== activeUidRef.current) {
+        return;
+      }
+      if (res.code === 0) {
+        const flow = res.data;
+        const streamInfo = flow?.stream_info || null;
+        setRtmp(streamInfo);
+        saveLiveStreamInfoCache(activeUidRef.current, streamInfo);
+        setRecentAreas(flow?.recent_areas || []);
+        append(t(localeSetting, "ui.ctrl.start_live_ok"));
+        const danmuStarted = Boolean(flow?.danmu_monitor_started);
+        const danmuMsg = resolveBackendMessage(flow?.danmu_monitor_msg || "", localeSetting);
+        if (danmuStarted) {
+          setDanmuListening(true);
+          append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+        } else {
+          if (flow?.danmu_monitor_msg === "i18n.live.danmu_monitor_already_running") {
+            setDanmuListening(true);
+            append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+          } else if (danmuMsg) {
+            append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: danmuMsg }));
+          }
+        }
+        await refreshSession();
+        await loadLinkageStatus();
+        return;
+      }
+
+      if (res.code === 60024 || res.code === 60043) {
+        setActiveTab("stream");
+        if (source === "tray") {
+          await revealMainWindowForAction();
+        }
+        const qrPayload = await resolveFaceQrImage(res.qr || "");
+        setFaceQrContent(qrPayload.content);
+        setFaceQr(qrPayload.imageSrc);
+        setShowFaceModal(true);
+        if (!qrPayload.content) {
+          append(t(localeSetting, "ui.ctrl.face_qr_missing"));
+          return;
+        }
+        if (!qrPayload.imageSrc) {
+          append(t(localeSetting, "ui.ctrl.face_qr_render_failed"));
+        }
+        append(t(localeSetting, "ui.ctrl.face_required"));
+        return;
+      }
+
+      append(tf(localeSetting, "ui.ctrl.start_live_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+      await refreshSession();
+      await loadLinkageStatus();
+    } catch (error) {
+      append(
+        tf(localeSetting, "ui.ctrl.start_live_failed", {
+          msg: resolveBackendMessage(String(error), localeSetting),
+        }),
+      );
+      setRtmp(null);
+      await refreshSession();
+      await loadLinkageStatus();
+    } finally {
+      pendingLiveFlowHintSkipRef.current = null;
+    }
+  }, [
+    activeUidRef,
+    append,
+    hasUnsavedChanges,
+    loadLinkageStatus,
+    localeSetting,
+    pendingLiveFlowHintSkipRef,
+    refreshSession,
+    requestAlert,
+    requestConfirm,
+    resolveFaceQrImage,
+    revealMainWindowForAction,
+    setActiveTab,
+    setDanmuListening,
+    setFaceQr,
+    setFaceQrContent,
+    setRecentAreas,
+    setRtmp,
+    setShowFaceModal,
+    unsavedItems,
+  ]);
+
+  const stopLive = useCallback(async (source: "manual" | "tray" = "manual") => {
+    const requestUid = activeUidRef.current;
+    if (source === "tray") {
+      setActiveTab("stream");
+      await revealMainWindowForAction();
+    }
+    const confirmed = await requestConfirm({
+      title: t(localeSetting, "ui.stream.stop"),
+      description: t(localeSetting, "ui.stream.confirm.stop"),
+      confirmText: t(localeSetting, "ui.stream.stop"),
+      tone: "danger",
+    });
+    if (!confirmed) {
+      return;
+    }
+    pendingLiveFlowHintSkipRef.current = "stop";
+    try {
+      const res = await studioApi.stopLiveFlow();
+      if (requestUid !== activeUidRef.current) {
+        return;
+      }
+      const sessionConsistent = res.data?.session_consistent ?? true;
+      append(
+        res.code === 0
+          ? sessionConsistent
+            ? t(localeSetting, "ui.ctrl.stop_live_ok")
+            : t(localeSetting, "ui.ctrl.stop_live_session_mismatch")
+          : tf(localeSetting, "ui.ctrl.stop_live_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }),
+      );
+      if (res.code === 0 && sessionConsistent) {
+        setRtmp(null);
+      }
+      if (res.code === 0) {
+        clearLiveStreamInfoCache();
+        await refreshSession();
+        await loadLinkageStatus();
+        return;
+      }
+      setRtmp(null);
+      await refreshSession();
+      await loadLinkageStatus();
+    } catch (error) {
+      append(
+        tf(localeSetting, "ui.ctrl.stop_live_failed", {
+          msg: resolveBackendMessage(String(error), localeSetting),
+        }),
+      );
+      setRtmp(null);
+      await refreshSession();
+      await loadLinkageStatus();
+    } finally {
+      pendingLiveFlowHintSkipRef.current = null;
+    }
+  }, [
+    activeUidRef,
+    append,
+    loadLinkageStatus,
+    localeSetting,
+    pendingLiveFlowHintSkipRef,
+    refreshSession,
+    requestConfirm,
+    revealMainWindowForAction,
+    setActiveTab,
+    setDanmuListening,
+    setRtmp,
+  ]);
+
+  const startDanmu = useCallback(async () => {
+    const res = await studioApi.startDanmuMonitor();
+    if (res.code === 0) {
+      setDanmuListening(true);
+      append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+    } else {
+      append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+    }
+  }, [append, localeSetting, setDanmuListening]);
+
+  const stopDanmu = useCallback(async () => {
+    await studioApi.stopDanmuMonitor();
+    setDanmuListening(false);
+    append(t(localeSetting, "ui.ctrl.danmu_monitor_stopped"));
+  }, [append, localeSetting, setDanmuListening]);
+
+  const sendDanmu = useCallback(async () => {
+    const text = danmuText.trim();
+    if (!text) {
+      return;
+    }
+
+    const optimisticMsg = createSelfDanmuMessage(
+      text,
+      currentUser?.uname || t(localeSetting, "ui.ctrl.me"),
+      liveEmoticonMap,
+      currentUser?.uid
+        ? {
+            sender_uid: Number(currentUser.uid),
+            sender_role: "anchor",
+            sender_face: currentUser.face,
+          }
+        : undefined,
+      "sending",
+    );
+
+    setDanmuText("");
+    setDanmus((prev) => [optimisticMsg, ...prev]);
+    append(tf(localeSetting, "ui.ctrl.danmu_send", { text }));
+
+    try {
+      const res = await studioApi.sendDanmu(text);
+      if (res.code === 0) {
+        setDanmus((prev) =>
+          prev.map((msg) => (msg.id === optimisticMsg.id ? { ...msg, status: "success" } : msg)),
+        );
+      } else {
+        const errorMsg = resolveBackendMessage(res.msg, localeSetting);
+        append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }));
+        setDanmus((prev) =>
+          prev.map((msg) =>
+            msg.id === optimisticMsg.id
+              ? {
+                  ...msg,
+                  optimistic: false,
+                  send_failed: true,
+                  status: "failed",
+                  error_msg: errorMsg,
+                }
+              : msg,
+          ),
+        );
+      }
+    } catch (error) {
+      const errorMsg = resolveBackendMessage(String(error), localeSetting);
+      append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }));
+      setDanmus((prev) =>
+        prev.map((msg) =>
+          msg.id === optimisticMsg.id
+            ? {
+                ...msg,
+                optimistic: false,
+                send_failed: true,
+                status: "failed",
+                error_msg: errorMsg,
+              }
+            : msg,
+        ),
+      );
+    }
+  }, [append, currentUser, danmuText, liveEmoticonMap, localeSetting, setDanmuText, setDanmus]);
+
+  const submitDanmu = useCallback(
+    async (event: FormEvent) => {
+      event.preventDefault();
+      await sendDanmu();
+    },
+    [sendDanmu],
+  );
+
+  return {
+    actions: {
+      startLive,
+      stopLive,
+      startDanmu,
+      stopDanmu,
+      sendDanmu,
+      submitDanmu,
+    },
+  };
+}

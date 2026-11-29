@@ -1,18 +1,10 @@
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 import {
   Compass,
   Radio,
   Trash2,
 } from "lucide-react";
-import type {
-  ActiveTab,
-  LinkageStatus,
-  LiveCoverAdvice,
-  LiveCoverHistoryItem,
-  LiveProfileState,
-  Session,
-  StreamInfo,
-} from "../../types/studio";
 import { resolveSessionLiveState } from "../../utils/liveStatus";
 
 import { CoverPanel } from "./components/CoverPanel";
@@ -24,64 +16,6 @@ import { TagsPanel } from "./components/TagsPanel";
 import { StreamTimeShiftPanel } from "./components/StreamTimeShiftPanel";
 import { StreamEndpointsPanel } from "./components/StreamEndpointsPanel";
 import { LinkageStatusPanel } from "./components/LinkageStatusPanel";
-
-type StreamTabState = {
-  child: string;
-  children: string[];
-  cover: string;
-  coverRenderSrc: string;
-  coverAdvice: LiveCoverAdvice | null;
-  coverAdviceLoading: boolean;
-  coverHistory: LiveCoverHistoryItem[];
-  coverHistoryLoading: boolean;
-  parent: string;
-  partitions: Record<string, string[]>;
-  pendingCoverUpload: { fileName: string; mimeType: string; dataUrl: string } | null;
-  rtmp: StreamInfo | null;
-  session: Session | null;
-  linkageStatus: LinkageStatus | null;
-  tagInput: string;
-  tags: string[];
-  title: string;
-  roomNews: string;
-  recentAreas: Array<{ parent: string; child: string }>;
-  hasUnsavedChanges: boolean;
-  hasAttentionStatus: boolean;
-  profileState: LiveProfileState;
-  sectionStatus: {
-    cover: { tone: "green" | "yellow" | "red"; label: string; detail: string };
-    title: { tone: "green" | "yellow" | "red"; label: string; detail: string };
-    area: { tone: "green" | "yellow" | "red"; label: string; detail: string };
-    tags: { tone: "green" | "yellow" | "red"; label: string; detail: string };
-  };
-  dirtyStatus?: { cover: boolean; title: boolean; area: boolean; tags: boolean };
-  unsavedItems: string[];
-};
-
-type StreamTabActions = {
-  onSelectTab: (tab: ActiveTab) => void;
-  onChangeChild: (value: string) => void;
-  onChangeParent: (value: string) => void;
-  onChangeTagInput: React.Dispatch<React.SetStateAction<string>>;
-  onChangeTitle: React.Dispatch<React.SetStateAction<string>>;
-  onChangeRoomNews: React.Dispatch<React.SetStateAction<string>>;
-  onAddTag: () => void;
-  onSelectCoverFile: (file: File | null) => Promise<void>;
-  onSelectHistoryCover: (coverUrl: string, assetUrl?: string) => void;
-  onRemoveTag: (tag: string) => void;
-  onStartLive: () => Promise<void>;
-  onStopLive: () => Promise<void>;
-  onApplyRecentArea: (parent: string, child: string) => void;
-  onSubmitArea: (event: React.FormEvent) => Promise<void>;
-  onSubmitCover: () => Promise<void>;
-  onSubmitTitle: (event: React.FormEvent) => Promise<void>;
-  onSubmitRoomNews: (event: React.FormEvent) => Promise<void>;
-};
-
-type StreamTabProps = {
-  state: StreamTabState;
-  actions: StreamTabActions;
-};
 
 function SectionBadge({
   label,
@@ -115,8 +49,9 @@ function SectionBadge({
   );
 }
 
-export function StreamTab({ state, actions }: StreamTabProps) {
+export function StreamTab() {
   const { t, tf } = useI18n();
+  const { state, actions } = useStudio();
   const {
     child,
     children,
@@ -145,23 +80,23 @@ export function StreamTab({ state, actions }: StreamTabProps) {
   } = state;
 
   const {
-    onSelectTab,
-    onChangeChild,
-    onChangeParent,
-    onChangeTagInput,
-    onChangeTitle,
-    onChangeRoomNews,
-    onAddTag,
-    onSelectCoverFile,
-    onSelectHistoryCover,
-    onRemoveTag,
-    onStartLive,
-    onStopLive,
-    onApplyRecentArea,
-    onSubmitArea,
-    onSubmitCover,
-    onSubmitTitle,
-    onSubmitRoomNews,
+    setActiveTab: onSelectTab,
+    setChild: onChangeChild,
+    changeParent: onChangeParent,
+    setTagInput: onChangeTagInput,
+    setTitle: onChangeTitle,
+    setRoomNews: onChangeRoomNews,
+    addTag: onAddTag,
+    selectCoverFile: onSelectCoverFile,
+    selectHistoryCover: onSelectHistoryCover,
+    removeTag: onRemoveTag,
+    startLive: onStartLive,
+    stopLive: onStopLive,
+    applyRecentArea: onApplyRecentArea,
+    submitArea: onSubmitArea,
+    submitCover: onSubmitCover,
+    submitTitle: onSubmitTitle,
+    submitRoomNews: onSubmitRoomNews,
   } = actions;
   const liveSessionState = resolveSessionLiveState(session);
   const isLive = liveSessionState.isLive;

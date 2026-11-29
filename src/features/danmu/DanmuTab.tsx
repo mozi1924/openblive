@@ -9,43 +9,28 @@ import {
   UserX,
 } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 import { useDanmuModeration } from "./DanmuModerationContext";
 import { DanmuCard } from "./DanmuMessageCard";
 import { EmoticonPickerPanel } from "./EmoticonPickerPanel";
-import type {
-  AppConfig,
-  DanmuMsg,
-  LiveEmoticonPackage,
-  User,
-} from "../../types/studio";
+import type { DanmuMsg } from "../../types/studio";
 import { isSelfMessage, shouldFilterDanmuMessage } from "../../utils/danmu";
 import { LiveVotePanel } from "./LiveVotePanel";
 
-type DanmuTabProps = {
-  appConfig?: AppConfig | null;
-  currentUser: User | null;
-
-  danmuEndRef: React.RefObject<HTMLDivElement | null>;
-  danmuText: string;
-  danmus: DanmuMsg[];
-  liveEmoticonPackages: LiveEmoticonPackage[];
-  liveEmoticonsLoading: boolean;
-  onChangeDanmuText: React.Dispatch<React.SetStateAction<string>>;
-  onSendDanmu: (event: React.FormEvent) => Promise<void>;
-};
-
-export function DanmuTab({
-  appConfig,
-  currentUser,
-  danmuEndRef,
-  danmuText,
-  danmus,
-  liveEmoticonPackages,
-  liveEmoticonsLoading,
-  onChangeDanmuText,
-  onSendDanmu,
-}: DanmuTabProps) {
+export function DanmuTab() {
   const { locale, t } = useI18n();
+  const {
+    state: {
+      appConfig,
+      currentUser,
+      danmuText,
+      danmus,
+      liveEmoticonPackages,
+      liveEmoticonsLoading,
+    },
+    actions: { setDanmuText: onChangeDanmuText, submitDanmu: onSendDanmu },
+    refs: { danmuEndRef },
+  } = useStudio();
   const {
     state: { liveSilentUserList, liveBlackUserList, liveRoomAdminList },
     actions: {

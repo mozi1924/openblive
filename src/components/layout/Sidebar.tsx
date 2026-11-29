@@ -10,21 +10,10 @@ import {
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 import { AppLogo } from "../branding/AppLogo";
-import type { ActiveTab, User } from "../../types/studio";
-import type { LiveSessionPhase } from "../../utils/liveStatus";
-
-type SidebarProps = {
-  activeTab: ActiveTab;
-  roomId?: string;
-  roomBaseHost?: string;
-  liveSessionPhase: LiveSessionPhase;
-  showLogs: boolean;
-  sidebarDragRef: React.RefObject<HTMLDivElement | null>;
-  currentUser?: User | null;
-  onSelectTab: (tab: ActiveTab) => void;
-  onToggleLogs: () => void;
-};
+import type { ActiveTab } from "../../types/studio";
+import { resolveSessionLiveState } from "../../utils/liveStatus";
 
 const tabs: Array<{
   key: ActiveTab;
@@ -39,18 +28,16 @@ const tabs: Array<{
   { key: "settings", labelKey: "ui.sidebar.tab.settings", icon: Settings },
 ];
 
-export function Sidebar({
-  activeTab,
-  roomId,
-  roomBaseHost,
-  liveSessionPhase,
-  showLogs,
-  sidebarDragRef,
-  currentUser,
-  onSelectTab,
-  onToggleLogs,
-}: SidebarProps) {
+export function Sidebar() {
   const { t } = useI18n();
+  const {
+    state: { activeTab, session, appConfig, showLogs, currentUser },
+    actions: { setActiveTab: onSelectTab, toggleLogs: onToggleLogs },
+    refs: { sidebarDragRef },
+  } = useStudio();
+  const roomId = session?.room_id;
+  const roomBaseHost = appConfig?.host_live_web;
+  const liveSessionPhase = resolveSessionLiveState(session).phase;
   const liveRoomUrl = (() => {
     if (!roomId) {
       return "";

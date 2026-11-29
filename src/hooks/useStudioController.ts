@@ -22,9 +22,10 @@ import {
 import { useAccountController } from "./studio/useAccountController";
 import { useAppConfigController } from "./studio/useAppConfigController";
 import { useDanmuMessageFeed } from "./studio/useDanmuMessageFeed";
+import { useLiveBroadcastActions } from "./studio/useLiveBroadcastActions";
 import { useLiveCoverController } from "./studio/useLiveCoverController";
 import { useLiveEmoticons } from "./studio/useLiveEmoticons";
-import { useLiveInteractionActions } from "./studio/useLiveInteractionActions";
+import { useLiveProfileActions } from "./studio/useLiveProfileActions";
 import { useLiveRoomMetaController } from "./studio/useLiveRoomMetaController";
 import { useStudioControllerEffects } from "./studio/useStudioControllerEffects";
 import { useWindowDrag } from "./useWindowDrag";
@@ -371,7 +372,40 @@ export function useStudioController() {
     },
   } = accountController;
 
-  const liveInteractionActions = useLiveInteractionActions({
+  const liveProfileActions = useLiveProfileActions({
+    localeSetting,
+    append,
+    activeUidRef,
+    requestConfirm,
+    partitions,
+    parent,
+    child,
+    title,
+    tagInput,
+    setParent,
+    setChild,
+    setTags,
+    setTagAuditStatusMap,
+    setTagInput,
+    setProfileState,
+    setCurrentUser,
+    applyProfileState,
+    areaDirtyRef,
+    notifyActionResult: pushTopNotice,
+  });
+  const {
+    actions: {
+      submitArea,
+      submitTitle,
+      submitTags,
+      refreshLiveTags,
+      addTag,
+      removeTag,
+      applyRecentArea,
+    },
+  } = liveProfileActions;
+
+  const liveBroadcastActions = useLiveBroadcastActions({
     localeSetting,
     append,
     activeUidRef,
@@ -380,7 +414,6 @@ export function useStudioController() {
     revealMainWindowForAction,
     hasUnsavedChanges,
     unsavedItems,
-    partitions,
     danmuText,
     currentUser,
     liveEmoticonMap,
@@ -393,40 +426,19 @@ export function useStudioController() {
     setDanmuListening,
     setDanmus,
     setDanmuText,
-    setParent,
-    setChild,
-    setTags,
-    setTagAuditStatusMap,
-    setTagInput,
-    setProfileState,
-    setCurrentUser,
-    parent,
-    child,
-    title,
-    tagInput,
-    applyProfileState,
     refreshSession,
     loadLinkageStatus,
     pendingLiveFlowHintSkipRef,
-    areaDirtyRef,
-    notifyActionResult: pushTopNotice,
   });
   const {
     actions: {
-      submitArea,
-      submitTitle,
-      submitTags,
-      refreshLiveTags,
-      addTag,
-      removeTag,
       startLive,
-      applyRecentArea,
       stopLive,
       startDanmu,
       stopDanmu,
       submitDanmu,
     },
-  } = liveInteractionActions;
+  } = liveBroadcastActions;
 
   const retryStartLive = useCallback(async () => {
     setShowFaceModal(false);

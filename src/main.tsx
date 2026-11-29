@@ -5,6 +5,7 @@ import App from "./App";
 import { AppShellProvider } from "./contexts/AppShellContext";
 import { ConfirmDialogProvider } from "./contexts/ConfirmDialogContext";
 import { I18nProvider } from "./contexts/I18nContext";
+import { StudioProvider } from "./contexts/StudioContext";
 import { TopNoticeProvider } from "./contexts/TopNoticeContext";
 import { AppUpdateProvider } from "./features/project/AppUpdateContext";
 import { DanmuOverlayApp } from "./overlay/DanmuOverlayApp";
@@ -26,7 +27,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
           <ConfirmDialogProvider>
             <AppShellProvider>
               <AppUpdateProvider>
-                <App />
+                <StudioProvider>
+                  <App />
+                </StudioProvider>
               </AppUpdateProvider>
             </AppShellProvider>
           </ConfirmDialogProvider>

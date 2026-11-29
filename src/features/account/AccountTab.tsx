@@ -1,33 +1,25 @@
 import { LogOut, QrCode, RefreshCw, ShieldAlert, Users, Heart, Coins, Sparkles, UserPlus, Trash2 } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
-import type { User } from "../../types/studio";
+import { useStudio } from "../../contexts/StudioContext";
 
-type AccountTabProps = {
-  accounts: User[];
-  currentUser: User | null;
-  qrcode: string;
-  qrLoginRemainingSeconds: number;
-  qrLoginTimedOut: boolean;
-  onLoadQrcode: () => Promise<void>;
-  onCancelQrcodeLogin: () => void;
-  onRequestLogout: (user: User, current: boolean) => Promise<void>;
-  onPollLogin: () => Promise<void>;
-  onSwitchAccount: (uid: string) => Promise<void>;
-};
-
-export function AccountTab({
-  accounts,
-  currentUser,
-  qrcode,
-  qrLoginRemainingSeconds,
-  qrLoginTimedOut,
-  onLoadQrcode,
-  onCancelQrcodeLogin,
-  onRequestLogout,
-  onPollLogin,
-  onSwitchAccount,
-}: AccountTabProps) {
+export function AccountTab() {
   const { t, tf } = useI18n();
+  const {
+    state: {
+      accounts,
+      currentUser,
+      qrcode,
+      qrLoginRemainingSeconds,
+      qrLoginTimedOut,
+    },
+    actions: {
+      loadQrcode: onLoadQrcode,
+      cancelQrcodeLogin: onCancelQrcodeLogin,
+      requestLogout: onRequestLogout,
+      pollLogin: onPollLogin,
+      switchAccount: onSwitchAccount,
+    },
+  } = useStudio();
   const switchableAccounts = accounts.filter((user) => user.uid !== currentUser?.uid);
 
   return (
@@ -286,7 +278,7 @@ export function AccountTab({
                 </button>
               </div>
               <button
-                onClick={onCancelQrcodeLogin}
+                onClick={() => onCancelQrcodeLogin()}
                 className="w-full rounded-lg border border-rose-500/25 bg-rose-500/10 py-1.5 text-[10px] font-semibold text-rose-300 transition-all duration-150 active:scale-95 hover:bg-rose-500/20"
               >
                 {t("ui.account.qr.stop_btn")}

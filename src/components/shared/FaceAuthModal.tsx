@@ -1,20 +1,16 @@
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 
-type FaceAuthModalProps = {
-  faceQr: string;
-  faceQrContent: string;
-  onClose: () => void;
-  onRetry: () => Promise<void>;
-};
-
-export function FaceAuthModal({
-  faceQr,
-  faceQrContent,
-  onClose,
-  onRetry,
-}: FaceAuthModalProps) {
+export function FaceAuthModal() {
   const { t } = useI18n();
+  const {
+    state: { showFaceModal, faceQr, faceQrContent },
+    actions: { closeFaceModal: onClose, retryStartLive: onRetry },
+  } = useStudio();
+  if (!showFaceModal) {
+    return null;
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
       <div className="glass-panel glow-pink w-full max-w-md rounded-3xl border border-white/10 p-6 shadow-2xl">

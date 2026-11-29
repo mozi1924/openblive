@@ -1,14 +1,16 @@
 import { Terminal } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 
-type LogDrawerProps = {
-  logs: string[];
-  onClearLogs: () => void;
-  onClose: () => void;
-};
-
-export function LogDrawer({ logs, onClearLogs, onClose }: LogDrawerProps) {
+export function LogDrawer() {
   const { t } = useI18n();
+  const {
+    state: { showLogs, logs },
+    actions: { clearLogs: onClearLogs, closeLogs: onClose },
+  } = useStudio();
+  if (!showLogs) {
+    return null;
+  }
   return (
     <div className="absolute inset-x-0 bottom-0 z-20 flex h-72 flex-col border-t border-[#1a2336] bg-[#090c13]/98 shadow-2xl">
       <div className="flex shrink-0 items-center justify-between border-b border-[#1b253b] bg-[#0c0f1a] px-6 py-3">

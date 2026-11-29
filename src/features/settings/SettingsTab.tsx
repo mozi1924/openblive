@@ -1,6 +1,6 @@
 import { Save } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
-import type { AppConfig } from "../../types/studio";
+import { useStudio } from "../../contexts/StudioContext";
 
 import { LanguageSection } from "./components/LanguageSection";
 import { WindowBehaviorSection } from "./components/WindowBehaviorSection";
@@ -10,28 +10,17 @@ import { LinkageSection } from "./components/LinkageSection";
 import { TtsSettingsSection } from "./components/TtsSettingsSection";
 import { AdvancedSettingsSection } from "./components/AdvancedSettingsSection";
 
-type SettingsTabProps = {
-  appConfig: AppConfig | null;
-  hasPendingConfigChanges: boolean;
-  savingConfig: boolean;
-  savingLocale: boolean;
-  onChangeConfig: <K extends keyof AppConfig>(key: K, value: AppConfig[K]) => void;
-  onChangeLocale: (locale: AppConfig["locale"]) => Promise<void>;
-  onSaveConfig: () => Promise<void>;
-  onGenerateHttpUserAgent: () => Promise<void>;
-};
-
-export function SettingsTab({
-  appConfig,
-  hasPendingConfigChanges,
-  savingConfig,
-  savingLocale,
-  onChangeConfig,
-  onChangeLocale,
-  onSaveConfig,
-  onGenerateHttpUserAgent,
-}: SettingsTabProps) {
+export function SettingsTab() {
   const { t } = useI18n();
+  const {
+    state: { appConfig, hasPendingConfigChanges, savingConfig, savingLocale },
+    actions: {
+      updateAppConfig: onChangeConfig,
+      updateLocaleConfig: onChangeLocale,
+      saveAppConfig: onSaveConfig,
+      generateHttpUserAgent: onGenerateHttpUserAgent,
+    },
+  } = useStudio();
   if (!appConfig) {
     return (
       <div className="flex items-center justify-center py-20 text-xs text-gray-500">

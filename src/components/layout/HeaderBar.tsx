@@ -1,41 +1,66 @@
+import { useCallback, useState } from "react";
 import { PanelTop, RefreshCw, Shield, Trash2, Users } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useStudio } from "../../contexts/StudioContext";
 import { useDanmuLiveExtras } from "../../features/danmu/DanmuLiveExtrasContext";
 import { useDanmuModeration } from "../../features/danmu/DanmuModerationContext";
-import type { ActiveTab } from "../../types/studio";
 
 type HeaderBarProps = {
-  activeTab: ActiveTab;
-  headerDragRef: React.RefObject<HTMLElement | null>;
-  onRefreshAccounts: () => Promise<void>;
-  onSyncStream: () => Promise<void>;
   onRefreshDashboard: () => void;
-  accountsRefreshing?: boolean;
-  streamSyncing?: boolean;
   dashboardRefreshing?: boolean;
-  danmuCount: number;
-  danmuOverlayVisible: boolean;
-  onShowDanmuOverlay: () => Promise<void>;
-  onHideDanmuOverlay: () => Promise<void>;
-  onClearDanmus: () => void;
 };
 
 export function HeaderBar({
-  activeTab,
-  headerDragRef,
-  onRefreshAccounts,
-  onSyncStream,
   onRefreshDashboard,
-  accountsRefreshing = false,
-  streamSyncing = false,
   dashboardRefreshing = false,
-  danmuCount,
-  danmuOverlayVisible,
-  onShowDanmuOverlay,
-  onHideDanmuOverlay,
-  onClearDanmus,
 }: HeaderBarProps) {
   const { t, tf } = useI18n();
+  const {
+    state: { activeTab, danmus, danmuOverlayVisible, currentUser },
+    actions: {
+      loadAccounts,
+      refreshCurrentUser,
+      syncLiveRoomProfile,
+      loadPartitions,
+      showDanmuOverlay: onShowDanmuOverlay,
+      hideDanmuOverlay: onHideDanmuOverlay,
+      clearDanmus: onClearDanmus,
+    },
+    refs: { headerDragRef },
+  } = useStudio();
+  const [streamSyncing, setStreamSyncing] = useState(false);
+  const [accountsRefreshing, setAccountsRefreshing] = useState(false);
+
+  const handleSyncStream = useCallback(async () => {
+    if (streamSyncing) {
+      return;
+    }
+    setStreamSyncing(true);
+    try {
+      await Promise.all([syncLiveRoomProfile(), loadPartitions()]);
+    } finally {
+      setStreamSyncing(false);
+    }
+  }, [loadPartitions, streamSyncing, syncLiveRoomProfile]);
+
+  const handleRefreshAccounts = useCallback(async () => {
+    if (accountsRefreshing) {
+      return;
+    }
+    setAccountsRefreshing(true);
+    try {
+      await loadAccounts();
+      if (currentUser) {
+        await refreshCurrentUser();
+      }
+    } finally {
+      setAccountsRefreshing(false);
+    }
+  }, [accountsRefreshing, currentUser, loadAccounts, refreshCurrentUser]);
+
+  const danmuCount = danmus.length;
+  const onSyncStream = handleSyncStream;
+  const onRefreshAccounts = handleRefreshAccounts;
   const {
     showLiveOnlineRankPanel: liveOnlineRankPanelOpen,
     toggleLiveOnlineRankPanel: onToggleLiveOnlineRankPanel,
