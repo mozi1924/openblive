@@ -32,7 +32,7 @@ export function SettingsTab() {
   }
 
   return (
-    <div className={`relative mx-auto max-w-4xl ${hasPendingConfigChanges ? "pb-24" : "pb-6"}`}>
+    <div className="relative mx-auto max-w-4xl pb-6">
       <div className="flat-panel rounded-xl overflow-hidden divide-y divide-white/5">
         <LanguageSection
           appConfig={appConfig}
@@ -75,14 +75,14 @@ export function SettingsTab() {
       </div>
 
       {/* Sticky footer for saving configuration */}
-      <div className="sticky bottom-0 z-20 h-0">
-        <div
-          className={`flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-[#070a0f]/90 px-5 py-3.5 shadow-md backdrop-blur-lg transition-all duration-300 ${
-            hasPendingConfigChanges
-              ? "-translate-y-[calc(100%+1rem)] opacity-100"
-              : "translate-y-0 opacity-0 pointer-events-none"
-          }`}
-        >
+      <div
+        className={`sticky bottom-4 z-20 transition-all duration-300 ${
+          hasPendingConfigChanges
+            ? "mt-5 max-h-28 opacity-100"
+            : "mt-0 max-h-0 overflow-hidden opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-[#070a0f]/90 px-5 py-3.5 shadow-md backdrop-blur-lg">
           <div>
             <p className="text-[11px] font-semibold text-gray-300">{t("ui.settings.save.instant")}</p>
             <p className="mt-0.5 text-[10px] text-gray-500">

@@ -228,8 +228,8 @@ export function StreamTab() {
 
         {/* Right Column: Live cockpit control */}
         <div className="lg:col-span-5 lg:self-start">
-          <div className="flat-panel flex flex-col justify-between space-y-5 rounded-xl p-5 text-center lg:fixed lg:right-[calc(2rem+max(0px,((100vw-20rem-72rem)/2)))] lg:top-[5rem] lg:z-20 lg:w-[min(29.125rem,calc(((100vw-20rem)*0.4166667)-0.875rem))] lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto app-scrollbar">
-            <div>
+          <div className="flat-panel flex flex-col rounded-xl text-center lg:fixed lg:right-[calc(2rem+max(0px,((100vw-20rem-72rem)/2)))] lg:top-[5rem] lg:z-20 lg:w-[min(29.125rem,calc(((100vw-20rem)*0.4166667)-0.875rem))] lg:max-h-[calc(100vh-7rem)] lg:overflow-hidden">
+            <div className="flex-1 min-h-0 p-5 pb-6 lg:overflow-y-auto app-scrollbar">
               <div className="mb-5 flex items-center justify-between">
                 <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
                   LIVE CONTROLLER
@@ -287,8 +287,8 @@ export function StreamTab() {
               />
             </div>
 
-            {/* Action button */}
-            <div className="space-y-2.5">
+            {/* Pinned / floating action bar */}
+            <div className="shrink-0 sticky bottom-0 z-20 rounded-b-xl border-t border-white/8 bg-[#0b1018]/92 px-5 py-3.5 backdrop-blur-md lg:static">
               <button
                 onClick={() => void handleLiveToggle()}
                 disabled={Boolean(liveFlowPending)}

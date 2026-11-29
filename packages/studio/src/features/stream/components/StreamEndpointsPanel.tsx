@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Copy, Server, Key } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Copy, Server, Key } from "lucide-react";
 import { useAppShell } from "../../../contexts/AppShellContext";
 import { useI18n } from "../../../contexts/I18nContext";
 import type { StreamInfo, StreamEndpoint } from "../../../types/studio";
@@ -72,9 +72,10 @@ export function StreamEndpointsPanel({ rtmp }: StreamEndpointsPanelProps) {
   };
 
   return (
-    <div className="mt-3 w-full max-w-sm rounded-lg border border-emerald-500/20 bg-emerald-500/[0.03] p-2.5 text-left">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <details className="stream-endpoints-disclosure group mt-3 w-full max-w-sm rounded-lg border border-emerald-500/20 bg-emerald-500/[0.03] text-left">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-2 select-none">
         <div className="flex items-center gap-1.5">
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-emerald-400/80 -rotate-90 transition-transform duration-200 group-open:rotate-0" />
           <span className="text-[9px] font-extrabold tracking-widest text-emerald-400 uppercase">
             {activeProtocolLabel}
           </span>
@@ -87,121 +88,69 @@ export function StreamEndpointsPanel({ rtmp }: StreamEndpointsPanelProps) {
         <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
           {t("ui.stream.ready")}
         </span>
-      </div>
+      </summary>
 
-      {rtmp.srt_fallback_used && (
-        <div className="mb-2 flex items-start gap-1.5 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-[10px] leading-snug text-amber-300">
-          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
-          <span>{t("ui.stream.srt_fallback_notice")}</span>
-        </div>
-      )}
-
-      {streamEndpoints.length > 1 && (
-        <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Stream endpoints">
-          {streamEndpoints.map((endpoint, index) => {
-            const isSelected = index === safeIndex;
-            const isPrimary = index === primaryIndex;
-            return (
-              <button
-                key={`${endpoint.protocol}-${endpoint.addr}-${index}`}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => {
-                  setSelectedIndex(index);
-                  setCopiedKey(null);
-                }}
-                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[9px] font-bold transition-colors ${
-                  isSelected
-                    ? "border-emerald-400/50 bg-emerald-500/18 text-emerald-200"
-                    : "border-white/8 bg-white/3 text-gray-400 hover:border-white/15 hover:text-gray-200"
-                }`}
-              >
-                <span>{endpointLabels[index]}</span>
-                {isPrimary && (
-                  <span className="text-[8px] text-emerald-400/90">
-                    ({t("ui.stream.endpoint.primary")})
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="space-y-2">
-        <div>
-          <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
-            {t("ui.stream.addr")}
-          </span>
-          <div className="relative mt-1">
-            <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
-              <Server className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
-              <span className="truncate" title={activeEndpoint?.addr || ""}>
-                {truncateStreamValue(activeEndpoint?.addr || "") || t("ui.stream.unavailable")}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopy(activeEndpoint?.addr || "", "server")}
-              disabled={!activeEndpoint?.addr}
-              title={t("ui.stream.copy")}
-              className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {copiedKey === "server" ? (
-                <Check className="h-3 w-3 text-emerald-400" />
-              ) : (
-                <Copy className="h-3 w-3" />
-              )}
-            </button>
+      <div className="border-t border-emerald-500/15 px-2.5 pb-2.5 pt-2">
+        {rtmp.srt_fallback_used && (
+          <div className="mb-2 flex items-start gap-1.5 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-[10px] leading-snug text-amber-300">
+            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
+            <span>{t("ui.stream.srt_fallback_notice")}</span>
           </div>
-        </div>
-        <div>
-          <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
-            {t("ui.stream.key")}
-          </span>
-          <div className="relative mt-1">
-            <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
-              <Key className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
-              <span className="truncate">
-                {maskStreamCode(activeEndpoint?.code || "") || t("ui.stream.unavailable")}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopy(activeEndpoint?.code || "", "key")}
-              disabled={!activeEndpoint?.code}
-              title={t("ui.stream.copy")}
-              className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {copiedKey === "key" ? (
-                <Check className="h-3 w-3 text-emerald-400" />
-              ) : (
-                <Copy className="h-3 w-3" />
-              )}
-            </button>
+        )}
+
+        {streamEndpoints.length > 1 && (
+          <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Stream endpoints">
+            {streamEndpoints.map((endpoint, index) => {
+              const isSelected = index === safeIndex;
+              const isPrimary = index === primaryIndex;
+              return (
+                <button
+                  key={`${endpoint.protocol}-${endpoint.addr}-${index}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setSelectedIndex(index);
+                    setCopiedKey(null);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[9px] font-bold transition-colors ${
+                    isSelected
+                      ? "border-emerald-400/50 bg-emerald-500/18 text-emerald-200"
+                      : "border-white/8 bg-white/3 text-gray-400 hover:border-white/15 hover:text-gray-200"
+                  }`}
+                >
+                  <span>{endpointLabels[index]}</span>
+                  {isPrimary && (
+                    <span className="text-[8px] text-emerald-400/90">
+                      ({t("ui.stream.endpoint.primary")})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
-        </div>
-        {isActiveSrt && activeFullUrl && (
+        )}
+
+        <div className="space-y-2">
           <div>
             <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
-              {t("ui.stream.full_url")}
+              {t("ui.stream.addr")}
             </span>
             <div className="relative mt-1">
               <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
                 <Server className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
-                <span className="truncate" title={activeFullUrl}>
-                  {truncateStreamValue(activeFullUrl)}
+                <span className="truncate" title={activeEndpoint?.addr || ""}>
+                  {truncateStreamValue(activeEndpoint?.addr || "") || t("ui.stream.unavailable")}
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => void handleCopy(activeFullUrl, "full_url")}
+                onClick={() => void handleCopy(activeEndpoint?.addr || "", "server")}
+                disabled={!activeEndpoint?.addr}
                 title={t("ui.stream.copy")}
-                aria-label={t("ui.stream.full_url")}
-                className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white"
+                className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {copiedKey === "full_url" ? (
+                {copiedKey === "server" ? (
                   <Check className="h-3 w-3 text-emerald-400" />
                 ) : (
                   <Copy className="h-3 w-3" />
@@ -209,9 +158,63 @@ export function StreamEndpointsPanel({ rtmp }: StreamEndpointsPanelProps) {
               </button>
             </div>
           </div>
-        )}
+          <div>
+            <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
+              {t("ui.stream.key")}
+            </span>
+            <div className="relative mt-1">
+              <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
+                <Key className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
+                <span className="truncate">
+                  {maskStreamCode(activeEndpoint?.code || "") || t("ui.stream.unavailable")}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopy(activeEndpoint?.code || "", "key")}
+                disabled={!activeEndpoint?.code}
+                title={t("ui.stream.copy")}
+                className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {copiedKey === "key" ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+              </button>
+            </div>
+          </div>
+          {isActiveSrt && activeFullUrl && (
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
+                {t("ui.stream.full_url")}
+              </span>
+              <div className="relative mt-1">
+                <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
+                  <Server className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
+                  <span className="truncate" title={activeFullUrl}>
+                    {truncateStreamValue(activeFullUrl)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(activeFullUrl, "full_url")}
+                  title={t("ui.stream.copy")}
+                  aria-label={t("ui.stream.full_url")}
+                  className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white"
+                >
+                  {copiedKey === "full_url" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </details>
   );
 }
 

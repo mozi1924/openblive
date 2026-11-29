@@ -23,6 +23,40 @@ describe("StreamEndpointsPanel", () => {
     cleanup();
   });
 
+  function expandDisclosure(container: HTMLElement) {
+    const summary = container.querySelector("summary");
+    expect(summary).toBeTruthy();
+    fireEvent.click(summary!);
+  }
+
+  it("starts collapsed by default and expands when clicking summary", () => {
+    const streamInfo: StreamInfo = {
+      primary_protocol: "rtmp",
+      srt_fallback_used: false,
+      rtmp1: {
+        addr: "rtmp://tx1.example.com/live/",
+        code: "code-1",
+      },
+      endpoints: [
+        {
+          protocol: "rtmp",
+          addr: "rtmp://tx1.example.com/live/",
+          code: "code-1",
+          full_url: "rtmp://tx1.example.com/live/code-1",
+        },
+      ],
+    };
+
+    const { container } = renderPanel(streamInfo);
+    const details = container.querySelector("details") as HTMLDetailsElement | null;
+    expect(details).toBeTruthy();
+    expect(details!.open).toBe(false);
+
+    expandDisclosure(container);
+    expect(details!.open).toBe(true);
+    expect(screen.getByTitle("rtmp://tx1.example.com/live/")).toBeTruthy();
+  });
+
   it("displays SRT as initial primary endpoint when RTMP is at index 0 and primary_protocol is srt", () => {
     const streamInfo: StreamInfo = {
       primary_protocol: "srt",
@@ -47,7 +81,8 @@ describe("StreamEndpointsPanel", () => {
       ],
     };
 
-    renderPanel(streamInfo);
+    const { container } = renderPanel(streamInfo);
+    expandDisclosure(container);
 
     const headerLabels = screen.getAllByText("SRT");
     expect(headerLabels.length).toBeGreaterThanOrEqual(1);
@@ -86,7 +121,8 @@ describe("StreamEndpointsPanel", () => {
       ],
     };
 
-    renderPanel(streamInfo);
+    const { container } = renderPanel(streamInfo);
+    expandDisclosure(container);
 
     expect(screen.getByTitle("rtmp://tx1.example.com/live/")).toBeTruthy();
 
@@ -118,7 +154,8 @@ describe("StreamEndpointsPanel", () => {
       ],
     };
 
-    renderPanel(streamInfo);
+    const { container } = renderPanel(streamInfo);
+    expandDisclosure(container);
 
     expect(screen.getByText("未获取到 SRT 线路，已自动回退到 RTMP")).toBeTruthy();
   });
@@ -148,7 +185,8 @@ describe("StreamEndpointsPanel", () => {
       ],
     };
 
-    renderPanel(streamInfo);
+    const { container } = renderPanel(streamInfo);
+    expandDisclosure(container);
 
     const srtTab = screen.getByRole("tab", { name: /SRT/i });
     expect(srtTab.getAttribute("aria-selected")).toBe("true");
