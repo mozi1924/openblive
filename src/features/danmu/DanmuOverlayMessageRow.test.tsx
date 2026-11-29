@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DanmuOverlayMessageRow } from "./DanmuOverlayMessageRow";
+import { I18nProvider } from "../../contexts/I18nContext";
 import type { DanmuMsg, User } from "../../types/studio";
 
 const currentUser: User = {
@@ -43,7 +44,9 @@ describe("DanmuOverlayMessageRow", () => {
     };
 
     const { container } = render(
-      <DanmuOverlayMessageRow message={message} currentUser={currentUser} locale="zh-CN" />,
+      <I18nProvider locale="zh-CN">
+        <DanmuOverlayMessageRow message={message} currentUser={currentUser} />
+      </I18nProvider>,
     );
 
     expect(container.textContent).toContain("12:34");
@@ -65,7 +68,9 @@ describe("DanmuOverlayMessageRow", () => {
     };
 
     const { container } = render(
-      <DanmuOverlayMessageRow message={message} currentUser={currentUser} locale="zh-CN" />,
+      <I18nProvider locale="zh-CN">
+        <DanmuOverlayMessageRow message={message} currentUser={currentUser} />
+      </I18nProvider>,
     );
 
     expect(container.textContent).toContain("12:00");
@@ -83,7 +88,9 @@ describe("DanmuOverlayMessageRow", () => {
     };
 
     const { container } = render(
-      <DanmuOverlayMessageRow message={message} currentUser={currentUser} locale="zh-CN" />,
+      <I18nProvider locale="zh-CN">
+        <DanmuOverlayMessageRow message={message} currentUser={currentUser} />
+      </I18nProvider>,
     );
 
     expect(container.textContent).toContain("mozi1924进入了直播间");

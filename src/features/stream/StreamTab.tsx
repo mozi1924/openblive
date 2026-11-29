@@ -1,3 +1,4 @@
+import { useI18n } from "../../contexts/I18nContext";
 import {
   Compass,
   Radio,
@@ -12,8 +13,6 @@ import type {
   Session,
   StreamInfo,
 } from "../../types/studio";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t, tf } from "../../utils/i18n";
 import { resolveSessionLiveState } from "../../utils/liveStatus";
 
 import { CoverPanel } from "./components/CoverPanel";
@@ -89,7 +88,6 @@ type StreamTabActions = {
 };
 
 type StreamTabProps = {
-  locale: LocaleSetting;
   state: StreamTabState;
   actions: StreamTabActions;
 };
@@ -126,7 +124,8 @@ function SectionBadge({
   );
 }
 
-export function StreamTab({ locale, state, actions }: StreamTabProps) {
+export function StreamTab({ state, actions }: StreamTabProps) {
+  const { t, tf } = useI18n();
   const {
     child,
     children,
@@ -186,16 +185,16 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
   const isLive = liveSessionState.isLive;
   const isRoundPlay = liveSessionState.isRound;
   const statusLabel = isLive
-    ? t(locale, "ui.stream.status.live")
+    ? t("ui.stream.status.live")
     : isRoundPlay
-      ? t(locale, "ui.stream.status.round")
-      : t(locale, "ui.stream.status.off");
+      ? t("ui.stream.status.round")
+      : t("ui.stream.status.off");
   
   const statusHint = isLive
-    ? t(locale, "ui.stream.status.hint.live")
+    ? t("ui.stream.status.hint.live")
     : isRoundPlay
-      ? t(locale, "ui.stream.status.hint.round")
-      : t(locale, "ui.stream.status.hint.off");
+      ? t("ui.stream.status.hint.round")
+      : t("ui.stream.status.hint.off");
 
   const statusColorPill = isLive
     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
@@ -235,7 +234,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
 
             <div className="space-y-5">
               <CoverPanel
-                locale={locale}
                 cover={cover}
                 coverRenderSrc={coverRenderSrc}
                 coverAdvice={coverAdvice}
@@ -252,7 +250,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <TitlePanel
-                locale={locale}
                 title={title}
                 sectionStatus={sectionStatus.title}
                 profileState={profileState}
@@ -263,7 +260,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <RoomNewsPanel
-                locale={locale}
                 roomNews={roomNews}
                 onChangeRoomNews={onChangeRoomNews}
                 onSubmitRoomNews={onSubmitRoomNews}
@@ -272,7 +268,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <LiveReservePanel
-                locale={locale}
                 liveReserveTitle={liveReserveTitle}
                 liveReserveStartAt={liveReserveStartAt}
                 liveReserveCreateDynamic={liveReserveCreateDynamic}
@@ -285,7 +280,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <PartitionPanel
-                locale={locale}
                 parent={parent}
                 child={child}
                 children={children}
@@ -301,7 +295,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <TagsPanel
-                locale={locale}
                 tags={tags}
                 tagInput={tagInput}
                 sectionStatus={sectionStatus.tags}
@@ -313,7 +306,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <StreamTimeShiftPanel
-                locale={locale}
                 uid={session?.uid ?? 0}
                 roomId={session?.room_id}
               />
@@ -346,14 +338,13 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
                   </div>
                 </div>
                 <h4 className="mt-3 text-[11px] font-bold text-white tracking-wide">
-                  {tf(locale, "ui.stream.live_status", { status: statusLabel })}
+                  {tf("ui.stream.live_status", { status: statusLabel })}
                 </h4>
                 <p className="mt-1 max-w-[17rem] text-[10px] leading-tight text-gray-500 font-medium">
                   {statusHint}
                 </p>
                 
                 <StreamEndpointsPanel
-                  locale={locale}
                   rtmp={rtmp}
                   copiedKey={copiedKey}
                   onCopyToClipboard={onCopyToClipboard}
@@ -363,18 +354,18 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
                   <div className="mt-3.5 w-full max-w-sm rounded-lg border border-white/8 bg-white/2.5 p-3 text-left">
                     {hasUnsavedChanges ? (
                       <div className="mb-2.5 rounded border border-amber-500/20 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-300 font-medium">
-                        <p>{tf(locale, "ui.stream.unsaved.detected", { items: unsavedItems.join("、") })}</p>
+                        <p>{tf("ui.stream.unsaved.detected", { items: unsavedItems.join("、") })}</p>
                       </div>
                     ) : (
                       <p className="mb-2.5 text-[10px] leading-relaxed text-gray-400 font-medium">
-                        {t(locale, "ui.stream.pending_desc")}
+                        {t("ui.stream.pending_desc")}
                       </p>
                     )}
                     <div className="space-y-2">
-                      <SectionBadge label={t(locale, "ui.stream.section.cover")} state={sectionStatus.cover} />
-                      <SectionBadge label={t(locale, "ui.stream.section.title")} state={sectionStatus.title} />
-                      <SectionBadge label={t(locale, "ui.stream.section.area")} state={sectionStatus.area} />
-                      <SectionBadge label={t(locale, "ui.stream.section.tags")} state={sectionStatus.tags} />
+                      <SectionBadge label={t("ui.stream.section.cover")} state={sectionStatus.cover} />
+                      <SectionBadge label={t("ui.stream.section.title")} state={sectionStatus.title} />
+                      <SectionBadge label={t("ui.stream.section.area")} state={sectionStatus.area} />
+                      <SectionBadge label={t("ui.stream.section.tags")} state={sectionStatus.tags} />
                     </div>
                   </div>
                 )}
@@ -382,7 +373,6 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
 
               {/* Linkage status dashboards */}
               <LinkageStatusPanel
-                locale={locale}
                 linkageStatus={linkageStatus}
                 onSelectTab={onSelectTab}
               />
@@ -403,7 +393,7 @@ export function StreamTab({ locale, state, actions }: StreamTabProps) {
                 ) : (
                   <Radio className="mr-2 h-4 w-4 shrink-0" />
                 )}
-                {isLive ? t(locale, "ui.stream.stop") : t(locale, "ui.stream.start")}
+                {isLive ? t("ui.stream.stop") : t("ui.stream.start")}
               </button>
             </div>
           </div>

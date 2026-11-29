@@ -1,11 +1,9 @@
 import { PanelTop, RefreshCw, Shield, Trash2, Users } from "lucide-react";
+import { useI18n } from "../../contexts/I18nContext";
 import type { ActiveTab } from "../../types/studio";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t, tf } from "../../utils/i18n";
 
 type HeaderBarProps = {
   activeTab: ActiveTab;
-  locale: LocaleSetting;
   headerDragRef: React.RefObject<HTMLElement | null>;
   onRefreshAccounts: () => Promise<void>;
   onSyncStream: () => Promise<void>;
@@ -26,7 +24,6 @@ type HeaderBarProps = {
 
 export function HeaderBar({
   activeTab,
-  locale,
   headerDragRef,
   onRefreshAccounts,
   onSyncStream,
@@ -44,8 +41,9 @@ export function HeaderBar({
   onToggleUserManagePanel,
   onClearDanmus,
 }: HeaderBarProps) {
-  const title = t(locale, `ui.header.title.${activeTab}`);
-  const description = t(locale, `ui.header.desc.${activeTab}`);
+  const { t, tf } = useI18n();
+  const title = t(`ui.header.title.${activeTab}`);
+  const description = t(`ui.header.desc.${activeTab}`);
   const showAccountRefresh = activeTab === "account";
   const showStreamSync = activeTab === "stream";
   const showDashboardRefresh = activeTab === "dashboard";
@@ -66,10 +64,10 @@ export function HeaderBar({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold tracking-wide text-white">
-                  {t(locale, "ui.danmu.feed_title")}
+                  {t("ui.danmu.feed_title")}
                 </span>
                 <span className="rounded-full border border-bili-blue/20 bg-bili-blue/10 px-2 py-0.5 text-[10px] font-mono font-bold text-bili-blue">
-                  {tf(locale, "ui.danmu.feed_count", { count: danmuCount })}
+                  {tf("ui.danmu.feed_count", { count: danmuCount })}
                 </span>
               </div>
               <p className="text-[10px] font-medium text-gray-500">WebSocket Event Stream</p>
@@ -84,10 +82,10 @@ export function HeaderBar({
                   ? "border border-bili-blue/30 bg-bili-blue/15 text-bili-blue"
                   : "border border-white/8 bg-white/5 text-gray-200 hover:border-white/15 hover:bg-white/10"
               }`}
-              title={t(locale, "ui.danmu.online_rank.toggle")}
+              title={t("ui.danmu.online_rank.toggle")}
             >
               <Users className="h-3.5 w-3.5" />
-              <span>{t(locale, "ui.danmu.online_rank.panel_title")}</span>
+              <span>{t("ui.danmu.online_rank.panel_title")}</span>
             </button>
 
             <button
@@ -97,10 +95,10 @@ export function HeaderBar({
                   ? "border border-rose-300/30 bg-rose-500/16 text-rose-200"
                   : "border border-white/8 bg-white/5 text-gray-200 hover:border-white/15 hover:bg-white/10"
               }`}
-              title={t(locale, "ui.danmu.user_manage.toggle")}
+              title={t("ui.danmu.user_manage.toggle")}
             >
               <Shield className="h-3.5 w-3.5" />
-              <span>{t(locale, "ui.danmu.user_manage.panel_title")}</span>
+              <span>{t("ui.danmu.user_manage.panel_title")}</span>
             </button>
 
             <button
@@ -116,15 +114,15 @@ export function HeaderBar({
               <PanelTop className="h-3.5 w-3.5" />
               <span>
                 {danmuOverlayVisible
-                  ? t(locale, "ui.overlay.hide")
-                  : t(locale, "ui.overlay.show")}
+                  ? t("ui.overlay.hide")
+                  : t("ui.overlay.show")}
               </span>
             </button>
 
             <button
               onClick={onClearDanmus}
               className="rounded-lg border border-white/5 bg-white/3 p-2 text-gray-400 transition-all hover:border-white/10 hover:bg-white/5 hover:text-white active:scale-95"
-              title={t(locale, "ui.danmu.clear_wall")}
+              title={t("ui.danmu.clear_wall")}
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -147,7 +145,7 @@ export function HeaderBar({
                   className={headerActionButtonClass}
                 >
                   <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${streamSyncing ? "animate-spin" : ""}`} />
-                  {t(locale, "ui.header.btn.sync_stream")}
+                  {t("ui.header.btn.sync_stream")}
                 </button>
               ) : null}
 
@@ -160,8 +158,8 @@ export function HeaderBar({
                 >
                   <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${dashboardRefreshing ? "animate-spin" : ""}`} />
                   {dashboardRefreshing
-                    ? t(locale, "ui.dashboard.refreshing")
-                    : t(locale, "ui.dashboard.refresh")}
+                    ? t("ui.dashboard.refreshing")
+                    : t("ui.dashboard.refresh")}
                 </button>
               ) : null}
 
@@ -173,7 +171,7 @@ export function HeaderBar({
                   className={headerActionButtonClass}
                 >
                   <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${accountsRefreshing ? "animate-spin" : ""}`} />
-                  {t(locale, "ui.header.btn.refresh_accounts")}
+                  {t("ui.header.btn.refresh_accounts")}
                 </button>
               ) : null}
             </div>

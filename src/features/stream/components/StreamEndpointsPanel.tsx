@@ -1,21 +1,19 @@
 import { Check, Copy, Server, Key } from "lucide-react";
+import { useI18n } from "../../../contexts/I18nContext";
 import type { StreamInfo, StreamEndpoint } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type StreamEndpointsPanelProps = {
-  locale: LocaleSetting;
   rtmp: StreamInfo | null;
   copiedKey: string | null;
   onCopyToClipboard: (text: string, type: string) => Promise<void>;
 };
 
 export function StreamEndpointsPanel({
-  locale,
   rtmp,
   copiedKey,
   onCopyToClipboard,
 }: StreamEndpointsPanelProps) {
+  const { t } = useI18n();
   if (!rtmp) {
     return null;
   }
@@ -30,26 +28,26 @@ export function StreamEndpointsPanel({
           RTMP
         </span>
         <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
-          {t(locale, "ui.stream.ready")}
+          {t("ui.stream.ready")}
         </span>
       </div>
       <div className="space-y-2">
         <div>
           <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
-            {t(locale, "ui.stream.addr")}
+            {t("ui.stream.addr")}
           </span>
           <div className="relative mt-1">
             <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
               <Server className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
               <span className="truncate">
-                {truncateStreamValue(primaryEndpoint?.addr || "") || t(locale, "ui.stream.unavailable")}
+                {truncateStreamValue(primaryEndpoint?.addr || "") || t("ui.stream.unavailable")}
               </span>
             </div>
             <button
               type="button"
               onClick={() => void onCopyToClipboard(primaryEndpoint?.addr || "", "server")}
               disabled={!primaryEndpoint?.addr}
-              title={t(locale, "ui.stream.copy")}
+              title={t("ui.stream.copy")}
               className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
             >
               {copiedKey === "server" ? (
@@ -62,20 +60,20 @@ export function StreamEndpointsPanel({
         </div>
         <div>
           <span className="text-[9px] font-bold uppercase tracking-wide text-gray-500">
-            {t(locale, "ui.stream.key")}
+            {t("ui.stream.key")}
           </span>
           <div className="relative mt-1">
             <div className="flex h-8 items-center rounded-md border border-white/8 bg-[#05090a] px-2 pr-12 font-mono text-[10px] text-gray-300">
               <Key className="mr-1.5 h-3 w-3 shrink-0 text-gray-500" />
               <span className="truncate">
-                {maskStreamCode(primaryEndpoint?.code || "") || t(locale, "ui.stream.unavailable")}
+                {maskStreamCode(primaryEndpoint?.code || "") || t("ui.stream.unavailable")}
               </span>
             </div>
             <button
               type="button"
               onClick={() => void onCopyToClipboard(primaryEndpoint?.code || "", "key")}
               disabled={!primaryEndpoint?.code}
-              title={t(locale, "ui.stream.copy")}
+              title={t("ui.stream.copy")}
               className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
             >
               {copiedKey === "key" ? (

@@ -8,6 +8,7 @@ import {
   Terminal,
   UserX,
 } from "lucide-react";
+import { useI18n } from "../../contexts/I18nContext";
 import { DanmuCard } from "./DanmuMessageCard";
 import { EmoticonPickerPanel } from "./EmoticonPickerPanel";
 import type {
@@ -18,13 +19,10 @@ import type {
   LiveVotePanelData,
   User,
 } from "../../types/studio";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t } from "../../utils/i18n";
 import { isSelfMessage, shouldFilterDanmuMessage } from "../../utils/danmu";
 import { LiveVotePanel } from "./LiveVotePanel";
 
 type DanmuTabProps = {
-  locale: LocaleSetting;
   appConfig?: AppConfig | null;
   currentUser: User | null;
 
@@ -64,7 +62,6 @@ type DanmuTabProps = {
 };
 
 export function DanmuTab({
-  locale,
   appConfig,
   currentUser,
   danmuEndRef,
@@ -101,6 +98,7 @@ export function DanmuTab({
   onRequestRoomAdmin,
   onRequestUnroomAdmin,
 }: DanmuTabProps) {
+  const { locale, t } = useI18n();
   const [openPanel, setOpenPanel] = useState<"emoticon" | "vote" | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -289,9 +287,9 @@ export function DanmuTab({
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/5 bg-white/2 text-gray-700 animate-pulse">
               <Terminal className="h-6 w-6" />
             </div>
-            <p className="text-xs text-gray-500 font-bold">{t(locale, "ui.danmu.empty.title")}</p>
+            <p className="text-xs text-gray-500 font-bold">{t("ui.danmu.empty.title")}</p>
             <p className="mt-1.5 text-[10px] text-gray-600 max-w-xs leading-relaxed">
-              {t(locale, "ui.danmu.empty.desc")}
+              {t("ui.danmu.empty.desc")}
             </p>
           </div>
         ) : (
@@ -299,7 +297,6 @@ export function DanmuTab({
             <DanmuCard
               key={item.id}
               messages={item.messages}
-              locale={locale}
               currentUser={currentUser}
               onBubbleContextMenu={handleBubbleContextMenu}
             />
@@ -345,7 +342,7 @@ export function DanmuTab({
             }`}
           >
             <Ban className="h-3.5 w-3.5" />
-            <span>{t(locale, "ui.danmu.user_manage.context.silent")}</span>
+            <span>{t("ui.danmu.user_manage.context.silent")}</span>
           </button>
           <button
             type="button"
@@ -365,7 +362,7 @@ export function DanmuTab({
             }`}
           >
             <UserX className="h-3.5 w-3.5" />
-            <span>{t(locale, "ui.danmu.user_manage.context.blacklist")}</span>
+            <span>{t("ui.danmu.user_manage.context.blacklist")}</span>
           </button>
           <button
             type="button"
@@ -387,8 +384,8 @@ export function DanmuTab({
             <Shield className="h-3.5 w-3.5" />
             <span>
               {isRoomAdmin
-                ? t(locale, "ui.danmu.user_manage.context.unroom_admin")
-                : t(locale, "ui.danmu.user_manage.context.room_admin")}
+                ? t("ui.danmu.user_manage.context.unroom_admin")
+                : t("ui.danmu.user_manage.context.room_admin")}
             </span>
           </button>
               </>
@@ -401,7 +398,6 @@ export function DanmuTab({
         <div ref={composerRef} className="relative">
           {openPanel === "emoticon" && (
             <EmoticonPickerPanel
-              locale={locale}
               panelRef={floatingPanelRef}
               packages={liveEmoticonPackages}
               loading={liveEmoticonsLoading}
@@ -411,7 +407,6 @@ export function DanmuTab({
 
           {openPanel === "vote" ? (
             <LiveVotePanel
-              locale={locale}
               panelRef={floatingPanelRef}
               liveVotePanel={liveVotePanel}
               liveVoteHistory={liveVoteHistory}
@@ -446,7 +441,7 @@ export function DanmuTab({
                 ref={textareaRef}
                 value={danmuText}
                 onChange={(event) => onChangeDanmuText(event.target.value)}
-                placeholder={t(locale, "ui.danmu.placeholder")}
+                placeholder={t("ui.danmu.placeholder")}
                 rows={1}
                 className="selectable-text flex-1 resize-none bg-transparent px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none max-h-24 app-scrollbar"
                 onKeyDown={(event) => {
@@ -470,7 +465,7 @@ export function DanmuTab({
                     ? "border-bili-blue/40 bg-bili-blue/15 text-bili-blue"
                     : "border-white/5 bg-white/3 text-gray-400 hover:border-white/10 hover:bg-white/5 hover:text-white"
                 }`}
-                title={t(locale, "ui.danmu.emoticon.toggle")}
+                title={t("ui.danmu.emoticon.toggle")}
               >
                 <SmilePlus className="h-4 w-4" />
               </button>
@@ -482,7 +477,7 @@ export function DanmuTab({
                     ? "border-bili-blue/40 bg-bili-blue/15 text-bili-blue"
                     : "border-white/5 bg-white/3 text-gray-400 hover:border-white/10 hover:bg-white/5 hover:text-white"
                 }`}
-                title={t(locale, "ui.danmu.vote.toggle")}
+                title={t("ui.danmu.vote.toggle")}
               >
                 <BarChart3 className="h-4 w-4" />
               </button>
@@ -494,7 +489,7 @@ export function DanmuTab({
                     ? "bg-bili-blue text-white hover:bg-bili-blue/90 active:scale-95 shadow-[0_2px_8px_rgba(0,174,236,0.3)]"
                     : "cursor-not-allowed bg-white/3 text-gray-600"
                 }`}
-                title={t(locale, "ui.danmu.send")}
+                title={t("ui.danmu.send")}
               >
                 <Send className="h-4 w-4" />
               </button>
@@ -502,7 +497,7 @@ export function DanmuTab({
           </form>
         </div>
         <p className="mt-2 px-3 text-[10px] text-gray-500 leading-normal">
-          {t(locale, "ui.danmu.fast_desc")}
+          {t("ui.danmu.fast_desc")}
         </p>
       </div>
     </div>

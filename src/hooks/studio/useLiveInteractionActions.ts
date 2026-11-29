@@ -1,25 +1,15 @@
 import { useCallback, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { studioApi } from "../../services/studioApi";
+import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { DanmuMsg, LiveProfileState, StreamInfo, User } from "../../types/studio";
 import { createSelfDanmuMessage } from "../../utils/danmu";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
 import { clearLiveStreamInfoCache, saveLiveStreamInfoCache } from "../../utils/liveStreamCache";
 import { normalizeTags, splitTagInput, type RecentArea, type StartLiveSource } from "./controllerHelpers";
 
-type RequestConfirmPayload = {
-  title: string;
-  description: string;
-  confirmText: string;
-  tone: "primary" | "danger";
-};
-
-type RequestAlertPayload = {
-  title: string;
-  description: string;
-  confirmText: string;
-  tone: "primary" | "danger";
-};
+type RequestConfirmPayload = ConfirmRequestPayload;
+type RequestAlertPayload = ConfirmRequestPayload;
 
 type UseLiveInteractionActionsParams = {
   localeSetting: LocaleSetting;

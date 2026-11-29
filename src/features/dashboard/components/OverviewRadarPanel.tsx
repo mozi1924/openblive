@@ -1,3 +1,4 @@
+import { useI18n } from "../../../contexts/I18nContext";
 import {
   PolarAngleAxis,
   PolarGrid,
@@ -7,23 +8,20 @@ import {
   Tooltip,
 } from "recharts";
 import type { LiveOverviewMetric } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type OverviewRadarPanelProps = {
-  locale: LocaleSetting;
   metrics: LiveOverviewMetric[];
 };
 
 export function OverviewRadarPanel({
-  locale,
   metrics,
 }: OverviewRadarPanelProps) {
+  const { t } = useI18n();
   return (
     <section className="flat-panel rounded-3xl p-5">
       <div className="mb-4">
         <p className="text-[11px] font-semibold tracking-[0.24em] text-gray-500 uppercase">
-          {t(locale, "ui.dashboard.section.overview")}
+          {t("ui.dashboard.section.overview")}
         </p>
       </div>
 
@@ -45,21 +43,21 @@ export function OverviewRadarPanel({
                 }}
               />
               <Radar
-                name={t(locale, "ui.dashboard.chart.overview.max")}
+                name={t("ui.dashboard.chart.overview.max")}
                 dataKey="max"
                 stroke="#64748b"
                 fill="#64748b"
                 fillOpacity={0.08}
               />
               <Radar
-                name={t(locale, "ui.dashboard.chart.overview.average")}
+                name={t("ui.dashboard.chart.overview.average")}
                 dataKey="aver"
                 stroke="#f472b6"
                 fill="#f472b6"
                 fillOpacity={0.16}
               />
               <Radar
-                name={t(locale, "ui.dashboard.chart.overview.me")}
+                name={t("ui.dashboard.chart.overview.me")}
                 dataKey="me"
                 stroke="#00aeec"
                 fill="#00aeec"
@@ -85,11 +83,11 @@ export function OverviewRadarPanel({
               </div>
               <div className="mt-2 flex justify-between text-[11px] text-gray-500">
                 <span>
-                  {t(locale, "ui.dashboard.chart.overview.average")}:{" "}
+                  {t("ui.dashboard.chart.overview.average")}:{" "}
                   {metric.aver.toFixed(2)}
                 </span>
                 <span>
-                  {t(locale, "ui.dashboard.chart.overview.max")}:{" "}
+                  {t("ui.dashboard.chart.overview.max")}:{" "}
                   {metric.max.toFixed(2)}
                 </span>
               </div>

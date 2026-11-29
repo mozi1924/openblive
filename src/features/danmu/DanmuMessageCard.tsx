@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AlertCircle, Gift, Loader2, Radio, Shield } from "lucide-react";
+import { useLocale } from "../../contexts/I18nContext";
 import type { DanmuMsg, User } from "../../types/studio";
 import type { LocaleSetting } from "../../utils/i18n";
 import { resolveBackendMessage, t, tf } from "../../utils/i18n";
@@ -43,14 +44,12 @@ const resolveGiftAmountLabel = (message: DanmuMsg, locale: LocaleSetting) => {
 
 function DanmuBubbleContent({
   message,
-  locale,
   className,
   emoticonHeight = 24,
   style,
   onContextMenu,
 }: {
   message: DanmuMsg;
-  locale: LocaleSetting;
   className: string;
   emoticonHeight?: number;
   style?: CSSProperties;
@@ -58,7 +57,7 @@ function DanmuBubbleContent({
 }) {
   return (
     <div className={className} style={style} onContextMenu={onContextMenu}>
-      <DanmuSegments message={message} locale={locale} emoticonHeight={emoticonHeight} />
+      <DanmuSegments message={message} emoticonHeight={emoticonHeight} />
     </div>
   );
 }
@@ -206,16 +205,15 @@ function pickBorderColorBySender(sender: string) {
 function DanmuCardBase({
   message,
   messages,
-  locale,
   currentUser,
   onBubbleContextMenu,
 }: {
   message?: DanmuMsg;
   messages?: DanmuMsg[];
-  locale: LocaleSetting;
   currentUser: User | null;
   onBubbleContextMenu?: (event: React.MouseEvent<HTMLDivElement>, message: DanmuMsg) => void;
 }) {
+  const locale = useLocale();
   const msgList = messages ? messages : message ? [message] : [];
   const firstMessage = msgList[0];
   if (!firstMessage) {
@@ -280,7 +278,7 @@ function DanmuCardBase({
     rawType === "live_state" ||
     rawType === "recall"
   ) {
-    return <CompactEventStrip locale={locale} message={firstMessage} />;
+    return <CompactEventStrip message={firstMessage} />;
   }
 
   if (rawType === "superchat") {
@@ -339,7 +337,6 @@ function DanmuCardBase({
             </div>
             <DanmuBubbleContent
               message={firstMessage}
-              locale={locale}
               emoticonHeight={22}
               className="select-text break-all text-[13px] leading-[1.45] text-gray-100"
             />
@@ -445,7 +442,6 @@ function DanmuCardBase({
   if (rawType !== "danmu") {
     return (
       <CompactEventStrip
-        locale={locale}
         message={{ ...firstMessage, content: localizedContent || rawType }}
       />
     );
@@ -514,7 +510,6 @@ function DanmuCardBase({
                     ) : null}
                     <DanmuBubbleContent
                       message={message}
-                      locale={locale}
                       style={borderInlineStyle}
                       onContextMenu={(event) => onBubbleContextMenu?.(event, message)}
                       className={`${bubbleShapeClass} ${bgClass} border-r-4 ${borderClass || ""} border-t border-l border-b border-white/5 px-4 py-2.5 text-[13px] leading-[1.45] select-text break-all transition-all duration-150`}
@@ -570,7 +565,6 @@ function DanmuCardBase({
               <DanmuBubbleContent
                 key={message.id}
                 message={message}
-                locale={locale}
                 style={borderInlineStyle}
                 onContextMenu={(event) => onBubbleContextMenu?.(event, message)}
                 className={`${bubbleShapeClass} bg-[rgba(20,26,36,0.5)] border-l-4 ${borderClass || ""} border-t border-r border-b border-white/5 px-4 py-2.5 text-[13px] leading-[1.45] text-gray-100 select-text break-all hover:bg-[rgba(24,31,43,0.7)] hover:border-white/10 transition-all duration-150`}

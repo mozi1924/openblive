@@ -10,23 +10,12 @@ import type {
   LiveSilentUserItem,
   LiveSilentUserListData,
 } from "../../types/studio";
+import type {
+  ConfirmModalSelectOption,
+  ConfirmModalTone,
+  ConfirmRequestPayload,
+} from "../../types/confirm";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
-
-type ConfirmModalTone = "primary" | "danger";
-type ConfirmModalSelectOption = {
-  value: string;
-  label: string;
-};
-
-type ConfirmRequestPayload = {
-  title: string;
-  description: string;
-  confirmText: string;
-  tone: ConfirmModalTone;
-  selectLabel?: string;
-  selectOptions?: ConfirmModalSelectOption[];
-  selectValue?: string;
-};
 
 type UserManageNoticeTone = "success" | "error";
 

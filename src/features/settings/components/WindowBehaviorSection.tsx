@@ -1,20 +1,18 @@
 import { EyeOff, LogOut, Minimize2 } from "lucide-react";
+import { useI18n } from "../../../contexts/I18nContext";
 import { OptionCard, SettingsSectionHeader } from "../../../components/ui/SettingsPrimitives";
 import type { AppConfig } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type WindowBehaviorSectionProps = {
-  locale: LocaleSetting;
   appConfig: AppConfig;
   onChangeConfig: <K extends keyof AppConfig>(key: K, value: AppConfig[K]) => void;
 };
 
 export function WindowBehaviorSection({
-  locale,
   appConfig,
   onChangeConfig,
 }: WindowBehaviorSectionProps) {
+  const { t } = useI18n();
   return (
     <section className="space-y-4.5 p-5">
       <SettingsSectionHeader
@@ -22,10 +20,10 @@ export function WindowBehaviorSection({
         title="WINDOW BEHAVIOR"
         description={
           <>
-            {t(locale, "ui.settings.window_behavior.desc_prefix")}
+            {t("ui.settings.window_behavior.desc_prefix")}
             {appConfig.has_tray
-              ? t(locale, "ui.settings.window_behavior.tray_supported")
-              : t(locale, "ui.settings.window_behavior.tray_unsupported")}
+              ? t("ui.settings.window_behavior.tray_supported")
+              : t("ui.settings.window_behavior.tray_unsupported")}
           </>
         }
       />
@@ -34,16 +32,16 @@ export function WindowBehaviorSection({
         <OptionCard
           active={appConfig.min_to_tray}
           icon={Minimize2}
-          title={t(locale, "ui.settings.window_behavior.minimize.title")}
-          description={t(locale, "ui.settings.window_behavior.minimize.desc")}
+          title={t("ui.settings.window_behavior.minimize.title")}
+          description={t("ui.settings.window_behavior.minimize.desc")}
           onClick={() => onChangeConfig("min_to_tray", true)}
         />
         <OptionCard
           active={!appConfig.min_to_tray}
           activeIconClass="text-bili-pink"
           icon={LogOut}
-          title={t(locale, "ui.settings.window_behavior.exit.title")}
-          description={t(locale, "ui.settings.window_behavior.exit.desc")}
+          title={t("ui.settings.window_behavior.exit.title")}
+          description={t("ui.settings.window_behavior.exit.desc")}
           onClick={() => onChangeConfig("min_to_tray", false)}
         />
       </div>
@@ -54,8 +52,8 @@ export function WindowBehaviorSection({
           disabled={!appConfig.min_to_tray}
           icon={EyeOff}
           minHeightClass="w-full p-4"
-          title={t(locale, "ui.settings.window_behavior.hide_dock.title")}
-          description={t(locale, "ui.settings.window_behavior.hide_dock.desc")}
+          title={t("ui.settings.window_behavior.hide_dock.title")}
+          description={t("ui.settings.window_behavior.hide_dock.desc")}
           onClick={() => onChangeConfig("hide_dock_on_minimize", !appConfig.hide_dock_on_minimize)}
         />
       )}

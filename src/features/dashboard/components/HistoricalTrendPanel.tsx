@@ -1,3 +1,4 @@
+import { useI18n } from "../../../contexts/I18nContext";
 import {
   CartesianGrid,
   Legend,
@@ -9,8 +10,6 @@ import {
   YAxis,
 } from "recharts";
 import type { LiveSessionSummary } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 import {
   formatCurrency,
   formatDate,
@@ -19,14 +18,13 @@ import {
 } from "../formatters";
 
 type HistoricalTrendPanelProps = {
-  locale: LocaleSetting;
   sessions: LiveSessionSummary[];
 };
 
 export function HistoricalTrendPanel({
-  locale,
   sessions,
 }: HistoricalTrendPanelProps) {
+  const { locale, t } = useI18n();
   const chartData = sessions
     .map((session) => ({
       label: formatDate(session.start_time, locale),
@@ -43,7 +41,7 @@ export function HistoricalTrendPanel({
     <section className="flat-panel rounded-3xl p-5">
       <div className="mb-4">
         <p className="text-[11px] font-semibold tracking-[0.24em] text-gray-500 uppercase">
-          {t(locale, "ui.dashboard.section.trend")}
+          {t("ui.dashboard.section.trend")}
         </p>
       </div>
 
@@ -67,19 +65,19 @@ export function HistoricalTrendPanel({
                 if (name === "duration") {
                   return [
                     formatDuration(value, locale),
-                    t(locale, "ui.dashboard.kpi.duration"),
+                    t("ui.dashboard.kpi.duration"),
                   ] as [string, string];
                 }
                 if (name === "revenue") {
                   return [
                     formatCurrency(value, locale),
-                    t(locale, "ui.dashboard.kpi.revenue"),
+                    t("ui.dashboard.kpi.revenue"),
                   ] as [string, string];
                 }
                 const labelMap: Record<string, string> = {
-                  watched: t(locale, "ui.dashboard.kpi.watched"),
-                  danmu: t(locale, "ui.dashboard.kpi.danmu"),
-                  fans: t(locale, "ui.dashboard.kpi.fans"),
+                  watched: t("ui.dashboard.kpi.watched"),
+                  danmu: t("ui.dashboard.kpi.danmu"),
+                  fans: t("ui.dashboard.kpi.fans"),
                 };
                 return [
                   formatNumber(value, locale),

@@ -33,11 +33,8 @@ import { useDanmuMessageFeed } from "./studio/useDanmuMessageFeed";
 import { useAppUpdateController } from "./studio/useAppUpdateController";
 import { useLiveUserManageController } from "./studio/useLiveUserManageController";
 import { useAppConfigController } from "./studio/useAppConfigController";
-import {
-  TOP_NOTICE_DURATION_MS,
-  type TopNoticeItem,
-  type TopNoticeTone,
-} from "../types/topNotice";
+import { useConfirmDialog } from "../contexts/ConfirmDialogContext";
+import { useTopNotice } from "../contexts/TopNoticeContext";
 
 type PendingCoverUpload = {
   dataUrl: string;
@@ -46,25 +43,6 @@ type PendingCoverUpload = {
   filePath?: string;
 };
 
-type ConfirmModalTone = "primary" | "danger";
-type ConfirmModalSelectOption = {
-  value: string;
-  label: string;
-};
-
-type ConfirmModalState = {
-  show: boolean;
-  title: string;
-  description: string;
-  confirmText: string;
-  showCancel: boolean;
-  tone: ConfirmModalTone;
-  selectLabel?: string;
-  selectOptions?: ConfirmModalSelectOption[];
-  selectValue?: string;
-};
-type ConfirmRequestPayload = Omit<ConfirmModalState, "show" | "showCancel">;
-
 
 
 export function useStudioController() {
@@ -72,7 +50,8 @@ export function useStudioController() {
   const [showLogs, setShowLogs] = useState(false);
   const [showLiveOnlineRankPanel, setShowLiveOnlineRankPanel] = useState(false);
   const [showUserManagePanel, setShowUserManagePanel] = useState(false);
-  const [topNotices, setTopNotices] = useState<TopNoticeItem[]>([]);
+  const { pushTopNotice } = useTopNotice();
+  const { requestConfirm, requestAlert, getConfirmSelectValue } = useConfirmDialog();
 
   const [qrcode, setQrcode] = useState("");
   const [qrcodeKey, setQrcodeKey] = useState("");
@@ -110,14 +89,6 @@ export function useStudioController() {
   const [faceQr, setFaceQr] = useState("");
   const [faceQrContent, setFaceQrContent] = useState("");
   const [showFaceModal, setShowFaceModal] = useState(false);
-  const [confirmModal, setConfirmModal] = useState<ConfirmModalState>({
-    show: false,
-    title: "",
-    description: "",
-    confirmText: "",
-    showCancel: true,
-    tone: "primary",
-  });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [recentAreas, setRecentAreas] = useState<RecentArea[]>([]);
   const [profileState, setProfileState] = useState<LiveProfileState>(defaultProfileState);
@@ -130,7 +101,6 @@ export function useStudioController() {
   const qrcodeRefreshBusyRef = useRef(false);
   const qrLoginExpiresAtRef = useRef<number | null>(null);
   const qrLoginSessionNonceRef = useRef(0);
-  const confirmResolverRef = useRef<((accepted: boolean) => void) | null>(null);
   const titleDirtyRef = useRef(false);
   const areaDirtyRef = useRef(false);
   const tagsDirtyRef = useRef(false);
@@ -143,9 +113,6 @@ export function useStudioController() {
   const childRef = useRef("");
   const syncStatusCacheHintRef = useRef("");
   const pendingLiveFlowHintSkipRef = useRef<"start" | "stop" | null>(null);
-  const confirmSelectValueRef = useRef("");
-  const topNoticeSeqRef = useRef(0);
-  const topNoticeTimersRef = useRef<Map<number, number>>(new Map());
   const tagAuditBootstrapKeyRef = useRef("");
   const tagReviewBootstrapKeyRef = useRef("");
 
@@ -161,41 +128,6 @@ export function useStudioController() {
       setLogs((prev) => [message, ...prev].slice(0, 300));
     });
   }, []);
-
-  const dismissTopNotice = useCallback((id: number) => {
-    const timerId = topNoticeTimersRef.current.get(id);
-    if (timerId) {
-      window.clearTimeout(timerId);
-      topNoticeTimersRef.current.delete(id);
-    }
-    setTopNotices((prev) => prev.filter((item) => item.id !== id));
-  }, []);
-
-  const pushTopNotice = useCallback(
-    (payload: { text: string; tone: TopNoticeTone }) => {
-      const text = payload.text.trim();
-      if (!text) {
-        return;
-      }
-      const id = ++topNoticeSeqRef.current;
-      setTopNotices((prev) => [...prev.slice(-2), { id, text, tone: payload.tone }]);
-      const timer = window.setTimeout(() => {
-        dismissTopNotice(id);
-      }, TOP_NOTICE_DURATION_MS);
-      topNoticeTimersRef.current.set(id, timer);
-    },
-    [dismissTopNotice],
-  );
-
-  useEffect(
-    () => () => {
-      for (const timerId of topNoticeTimersRef.current.values()) {
-        window.clearTimeout(timerId);
-      }
-      topNoticeTimersRef.current.clear();
-    },
-    [],
-  );
 
   const syncTrayMenu = useCallback(async () => {
     await studioApi.refreshTrayMenu().catch(() => undefined);
@@ -228,61 +160,6 @@ export function useStudioController() {
       saveAppConfig,
     },
   } = appConfigController;
-
-  const resolveConfirm = useCallback((accepted: boolean) => {
-    setConfirmModal((prev) => ({ ...prev, show: false }));
-    const resolve = confirmResolverRef.current;
-    confirmResolverRef.current = null;
-    resolve?.(accepted);
-  }, []);
-
-  const requestConfirm = useCallback(
-    (payload: ConfirmRequestPayload) =>
-      new Promise<boolean>((resolve) => {
-        if (confirmResolverRef.current) {
-          confirmResolverRef.current(false);
-        }
-        const options = payload.selectOptions ?? [];
-        const selectValue = payload.selectValue ?? options[0]?.value ?? "";
-        confirmSelectValueRef.current = selectValue;
-        confirmResolverRef.current = resolve;
-        setConfirmModal({
-          ...payload,
-          selectValue,
-          showCancel: true,
-          show: true,
-        });
-      }),
-    [],
-  );
-
-  const requestAlert = useCallback(
-    (payload: ConfirmRequestPayload) =>
-      new Promise<void>((resolve) => {
-        if (confirmResolverRef.current) {
-          confirmResolverRef.current(false);
-        }
-        const options = payload.selectOptions ?? [];
-        const selectValue = payload.selectValue ?? options[0]?.value ?? "";
-        confirmSelectValueRef.current = selectValue;
-        confirmResolverRef.current = () => resolve();
-        setConfirmModal({
-          ...payload,
-          selectValue,
-          showCancel: false,
-          show: true,
-        });
-      }),
-    [],
-  );
-
-  const setConfirmSelectValue = useCallback((value: string) => {
-    confirmSelectValueRef.current = value;
-    setConfirmModal((prev) => ({
-      ...prev,
-      selectValue: value,
-    }));
-  }, []);
 
   const revealMainWindowForAction = useCallback(async () => {
     await studioApi.revealMainWindow().catch((error) => {
@@ -768,7 +645,7 @@ export function useStudioController() {
     currentUserUid: currentUser?.uid,
     showUserManagePanel,
     requestConfirm,
-    getConfirmSelectValue: () => confirmSelectValueRef.current,
+    getConfirmSelectValue,
     notifyActionResult: pushTopNotice,
   });
   const {
@@ -1267,7 +1144,6 @@ export function useStudioController() {
     titleDirtyRef,
     areaDirtyRef,
     tagsDirtyRef,
-    confirmResolverRef,
     danmuEndRef,
     danmus,
     refreshSession,
@@ -1317,14 +1193,6 @@ export function useStudioController() {
       child,
       children,
       copiedKey,
-      confirmModalConfirmText: confirmModal.confirmText,
-      confirmModalDescription: confirmModal.description,
-      confirmModalSelectLabel: confirmModal.selectLabel,
-      confirmModalSelectOptions: confirmModal.selectOptions,
-      confirmModalSelectValue: confirmModal.selectValue,
-      confirmModalShowCancel: confirmModal.showCancel,
-      confirmModalTitle: confirmModal.title,
-      confirmModalTone: confirmModal.tone,
       currentUser,
       danmuListening,
       danmuOverlayVisible,
@@ -1371,7 +1239,6 @@ export function useStudioController() {
       session,
       showLiveOnlineRankPanel,
       showUserManagePanel,
-      showConfirmModal: confirmModal.show,
       showFaceModal,
       showLogs,
       installingAppUpdate,
@@ -1382,7 +1249,6 @@ export function useStudioController() {
       tagAuditStatusMap,
       title,
       userManageActiveTab,
-      topNotices,
       roomNews,
       liveReserveTitle,
       liveReserveStartAt,
@@ -1402,11 +1268,8 @@ export function useStudioController() {
         await studioApi.clearAppLogs().catch(() => undefined);
         setLogs([]);
       },
-      cancelConfirmAction: () => resolveConfirm(false),
       closeFaceModal: () => setShowFaceModal(false),
       closeLogs: () => setShowLogs(false),
-      dismissTopNotice,
-      confirmAction: () => resolveConfirm(true),
       copyToClipboard,
       loadAccounts,
       loadPartitions,
@@ -1436,7 +1299,6 @@ export function useStudioController() {
       setActiveTab,
       setChild: changeChild,
       setDanmuText,
-      setConfirmSelectValue,
       setLiveVoteDuration,
       setUserManageActiveTab: changeUserManageTab,
       updateAppConfig,

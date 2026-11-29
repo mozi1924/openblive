@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../../contexts/I18nContext";
 import {
   Activity,
   AudioLines,
@@ -33,11 +34,8 @@ import {
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
 import { studioApi } from "../../../services/studioApi";
 import type { AppConfig, TtsPlaybackEvent, TtsVoice } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type TtsSettingsSectionProps = {
-  locale: LocaleSetting;
   appConfig: AppConfig;
   onChangeConfig: <K extends keyof AppConfig>(key: K, value: AppConfig[K]) => void;
 };
@@ -100,14 +98,14 @@ const TTS_PRIORITY_OPTIONS = [
 ] as const;
 
 export function TtsSettingsSection({
-  locale,
   appConfig,
   onChangeConfig,
 }: TtsSettingsSectionProps) {
+  const { t } = useI18n();
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [devices, setDevices] = useState<string[]>([]);
   const [playing, setPlaying] = useState(false);
-  const [testText, setTestText] = useState(() => t(locale, "ui.settings.tts.test.placeholder"));
+  const [testText, setTestText] = useState(() => t("ui.settings.tts.test.placeholder"));
 
   const loadData = useCallback(async () => {
     try {
@@ -139,7 +137,7 @@ export function TtsSettingsSection({
 
   const handlePlayTest = async () => {
     try {
-      await studioApi.testTtsSpeech(testText.trim() || t(locale, "ui.settings.tts.test.placeholder"));
+      await studioApi.testTtsSpeech(testText.trim() || t("ui.settings.tts.test.placeholder"));
     } catch {
       // ignore
     }
@@ -161,17 +159,17 @@ export function TtsSettingsSection({
 
   const deviceOptions = devices.map((device) => ({
     value: device,
-    label: device === "default" ? t(locale, "ui.settings.tts.device.default") : device,
+    label: device === "default" ? t("ui.settings.tts.device.default") : device,
   }));
 
   const rateOptions = RATE_VALUES.map((value) => ({
     value,
-    label: value === "+0%" ? t(locale, "ui.settings.tts.rate.normal") : value,
+    label: value === "+0%" ? t("ui.settings.tts.rate.normal") : value,
   }));
 
   const pitchOptions = PITCH_VALUES.map((value) => ({
     value,
-    label: value === "+0Hz" ? t(locale, "ui.settings.tts.pitch.normal") : value,
+    label: value === "+0Hz" ? t("ui.settings.tts.pitch.normal") : value,
   }));
 
   const priorityEnabled = appConfig.tts_priority_queue_enabled ?? true;
@@ -181,22 +179,22 @@ export function TtsSettingsSection({
       <SettingsSectionHeader
         icon={Volume2}
         title="TTS READOUT SETTINGS"
-        description={t(locale, "ui.settings.tts.desc")}
+        description={t("ui.settings.tts.desc")}
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <OptionCard
           active={appConfig.tts_enabled}
           icon={Volume2}
-          title={t(locale, "ui.settings.tts.enable")}
-          description={t(locale, "ui.settings.tts.enable_desc")}
+          title={t("ui.settings.tts.enable")}
+          description={t("ui.settings.tts.enable_desc")}
           onClick={() => onChangeConfig("tts_enabled", true)}
         />
         <OptionCard
           active={!appConfig.tts_enabled}
           icon={VolumeX}
-          title={t(locale, "ui.settings.tts.disable")}
-          description={t(locale, "ui.settings.tts.disable_desc")}
+          title={t("ui.settings.tts.disable")}
+          description={t("ui.settings.tts.disable_desc")}
           onClick={() => onChangeConfig("tts_enabled", false)}
         />
       </div>
@@ -207,18 +205,18 @@ export function TtsSettingsSection({
             <label className="flex flex-col gap-2">
               <span className="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-gray-400 uppercase">
                 <Play className="h-3.5 w-3.5 text-bili-blue" />
-                {t(locale, "ui.settings.tts.test.text")}
+                {t("ui.settings.tts.test.text")}
               </span>
               <input
                 className={SETTINGS_INPUT_CLASS}
                 value={testText}
                 onChange={(event) => setTestText(event.target.value)}
-                placeholder={t(locale, "ui.settings.tts.test.placeholder")}
+                placeholder={t("ui.settings.tts.test.placeholder")}
               />
             </label>
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <p className="text-[10px] font-medium text-gray-500">
-                {t(locale, "ui.settings.tts.test.desc")}
+                {t("ui.settings.tts.test.desc")}
               </p>
               <button
                 type="button"
@@ -234,14 +232,14 @@ export function TtsSettingsSection({
                 ) : (
                   <Play className="mr-1.5 h-3.5 w-3.5 shrink-0 fill-current" />
                 )}
-                {playing ? t(locale, "ui.settings.tts.test.stop") : t(locale, "ui.settings.tts.test.play")}
+                {playing ? t("ui.settings.tts.test.stop") : t("ui.settings.tts.test.play")}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SettingsSelectField
-              label={t(locale, "ui.settings.tts.voice")}
+              label={t("ui.settings.tts.voice")}
               icon={Mic}
               iconClassName="text-bili-blue"
               value={appConfig.tts_voice || DEFAULT_TTS_VOICE}
@@ -249,7 +247,7 @@ export function TtsSettingsSection({
               options={voiceOptions}
             />
             <SettingsSelectField
-              label={t(locale, "ui.settings.tts.device")}
+              label={t("ui.settings.tts.device")}
               icon={AudioLines}
               iconClassName="text-purple-400"
               value={appConfig.tts_device || DEFAULT_TTS_DEVICE}
@@ -257,7 +255,7 @@ export function TtsSettingsSection({
               options={deviceOptions}
             />
             <SettingsSelectField
-              label={t(locale, "ui.settings.tts.rate")}
+              label={t("ui.settings.tts.rate")}
               icon={Sliders}
               iconClassName="text-amber-400"
               value={appConfig.tts_rate || DEFAULT_TTS_RATE}
@@ -265,7 +263,7 @@ export function TtsSettingsSection({
               options={rateOptions}
             />
             <SettingsSelectField
-              label={t(locale, "ui.settings.tts.pitch")}
+              label={t("ui.settings.tts.pitch")}
               icon={Sliders}
               iconClassName="text-bili-pink"
               value={appConfig.tts_pitch || DEFAULT_TTS_PITCH}
@@ -276,8 +274,8 @@ export function TtsSettingsSection({
 
           <SettingsRangeCard
             accent="blue"
-            title={t(locale, "ui.settings.tts.volume")}
-            description={t(locale, "ui.settings.tts.volume_desc")}
+            title={t("ui.settings.tts.volume")}
+            description={t("ui.settings.tts.volume_desc")}
             valueLabel={`${appConfig.tts_volume ?? DEFAULT_TTS_VOLUME}%`}
             min={0}
             max={100}
@@ -290,7 +288,7 @@ export function TtsSettingsSection({
             <SettingsSectionHeader
               icon={Filter}
               iconClassName="text-emerald-400"
-              title={t(locale, "ui.settings.tts.category.title")}
+              title={t("ui.settings.tts.category.title")}
             />
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -314,7 +312,7 @@ export function TtsSettingsSection({
                       }`}
                     />
                     <span className="text-xs font-bold text-gray-200">
-                      {t(locale, item.labelKey)}
+                      {t(item.labelKey)}
                     </span>
                   </button>
                 );
@@ -326,8 +324,8 @@ export function TtsSettingsSection({
             <SettingsSectionHeader
               icon={Zap}
               iconClassName="text-amber-400"
-              title={t(locale, "ui.settings.tts.priority.title")}
-              description={t(locale, "ui.settings.tts.priority.desc")}
+              title={t("ui.settings.tts.priority.title")}
+              description={t("ui.settings.tts.priority.desc")}
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -335,16 +333,16 @@ export function TtsSettingsSection({
                 active={priorityEnabled}
                 accent="amber"
                 icon={Zap}
-                title={t(locale, "ui.settings.tts.priority.enable")}
-                description={t(locale, "ui.settings.tts.priority.enable_desc")}
+                title={t("ui.settings.tts.priority.enable")}
+                description={t("ui.settings.tts.priority.enable_desc")}
                 onClick={() => onChangeConfig("tts_priority_queue_enabled", true)}
               />
               <OptionCard
                 active={!priorityEnabled}
                 accent="amber"
                 icon={Zap}
-                title={t(locale, "ui.settings.tts.priority.disable")}
-                description={t(locale, "ui.settings.tts.priority.disable_desc")}
+                title={t("ui.settings.tts.priority.disable")}
+                description={t("ui.settings.tts.priority.disable_desc")}
                 onClick={() => onChangeConfig("tts_priority_queue_enabled", false)}
               />
             </div>
@@ -361,8 +359,8 @@ export function TtsSettingsSection({
                       icon={item.icon}
                       iconSizeClass="h-4 w-4"
                       minHeightClass=""
-                      title={t(locale, item.titleKey)}
-                      description={t(locale, item.descKey)}
+                      title={t(item.titleKey)}
+                      description={t(item.descKey)}
                       onClick={() => onChangeConfig(item.key, !active)}
                     />
                   );
@@ -375,8 +373,8 @@ export function TtsSettingsSection({
             <SettingsSectionHeader
               icon={Activity}
               iconClassName="text-sky-400"
-              title={t(locale, "ui.settings.tts.auto_mode.title")}
-              description={t(locale, "ui.settings.tts.auto_mode.desc")}
+              title={t("ui.settings.tts.auto_mode.title")}
+              description={t("ui.settings.tts.auto_mode.desc")}
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -384,16 +382,16 @@ export function TtsSettingsSection({
                 active={appConfig.tts_auto_priority_mode}
                 accent="sky"
                 icon={Activity}
-                title={t(locale, "ui.settings.tts.auto_mode.enable")}
-                description={t(locale, "ui.settings.tts.auto_mode.enable_desc")}
+                title={t("ui.settings.tts.auto_mode.enable")}
+                description={t("ui.settings.tts.auto_mode.enable_desc")}
                 onClick={() => onChangeConfig("tts_auto_priority_mode", true)}
               />
               <OptionCard
                 active={!appConfig.tts_auto_priority_mode}
                 accent="sky"
                 icon={Activity}
-                title={t(locale, "ui.settings.tts.auto_mode.disable")}
-                description={t(locale, "ui.settings.tts.auto_mode.disable_desc")}
+                title={t("ui.settings.tts.auto_mode.disable")}
+                description={t("ui.settings.tts.auto_mode.disable_desc")}
                 onClick={() => onChangeConfig("tts_auto_priority_mode", false)}
               />
             </div>
@@ -401,9 +399,9 @@ export function TtsSettingsSection({
             {appConfig.tts_auto_priority_mode ? (
               <SettingsRangeCard
                 accent="sky"
-                title={t(locale, "ui.settings.tts.auto_mode.threshold")}
-                description={t(locale, "ui.settings.tts.auto_mode.threshold_desc")}
-                valueLabel={`${appConfig.tts_high_freq_threshold ?? 3} ${t(locale, "ui.settings.tts.auto_mode.unit")}`}
+                title={t("ui.settings.tts.auto_mode.threshold")}
+                description={t("ui.settings.tts.auto_mode.threshold_desc")}
+                valueLabel={`${appConfig.tts_high_freq_threshold ?? 3} ${t("ui.settings.tts.auto_mode.unit")}`}
                 min={1}
                 max={10}
                 step={1}

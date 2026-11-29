@@ -1,15 +1,13 @@
 import { Eye, EyeOff, Filter, Heart, PanelTop, Shield, Sparkles, UserX } from "lucide-react";
+import { useI18n } from "../../../contexts/I18nContext";
 import {
   OptionCard,
   SettingsRangeCard,
   SettingsSectionHeader,
 } from "../../../components/ui/SettingsPrimitives";
 import type { AppConfig } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type DanmuOverlaySectionProps = {
-  locale: LocaleSetting;
   appConfig: AppConfig;
   onChangeConfig: <K extends keyof AppConfig>(key: K, value: AppConfig[K]) => void;
 };
@@ -42,17 +40,17 @@ const FILTER_OPTIONS = [
 ] as const;
 
 export function DanmuOverlaySection({
-  locale,
   appConfig,
   onChangeConfig,
 }: DanmuOverlaySectionProps) {
+  const { t } = useI18n();
   return (
     <section className="space-y-4.5 p-5">
       <SettingsSectionHeader
         icon={PanelTop}
         iconClassName="text-bili-pink"
         title="DANMU OVERLAY"
-        description={t(locale, "ui.settings.overlay.desc")}
+        description={t("ui.settings.overlay.desc")}
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -60,24 +58,24 @@ export function DanmuOverlaySection({
           active={appConfig.danmu_overlay_enabled}
           accent="pink"
           icon={Eye}
-          title={t(locale, "ui.settings.overlay.enable")}
-          description={t(locale, "ui.settings.overlay.enable_desc")}
+          title={t("ui.settings.overlay.enable")}
+          description={t("ui.settings.overlay.enable_desc")}
           onClick={() => onChangeConfig("danmu_overlay_enabled", true)}
         />
         <OptionCard
           active={!appConfig.danmu_overlay_enabled}
           accent="pink"
           icon={EyeOff}
-          title={t(locale, "ui.settings.overlay.disable")}
-          description={t(locale, "ui.settings.overlay.disable_desc")}
+          title={t("ui.settings.overlay.disable")}
+          description={t("ui.settings.overlay.disable_desc")}
           onClick={() => onChangeConfig("danmu_overlay_enabled", false)}
         />
       </div>
 
       <SettingsRangeCard
         accent="pink"
-        title={t(locale, "ui.settings.overlay.opacity")}
-        description={t(locale, "ui.settings.overlay.opacity_desc")}
+        title={t("ui.settings.overlay.opacity")}
+        description={t("ui.settings.overlay.opacity_desc")}
         valueLabel={`${appConfig.danmu_overlay_opacity}%`}
         min={40}
         max={100}
@@ -91,7 +89,7 @@ export function DanmuOverlaySection({
           icon={Filter}
           iconClassName="text-emerald-400"
           title="MESSAGE FILTERING"
-          description={t(locale, "ui.settings.filter.desc")}
+          description={t("ui.settings.filter.desc")}
         />
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -105,8 +103,8 @@ export function DanmuOverlaySection({
                 icon={item.icon}
                 iconSizeClass="h-4 w-4"
                 minHeightClass=""
-                title={t(locale, item.titleKey)}
-                description={t(locale, item.descKey)}
+                title={t(item.titleKey)}
+                description={t(item.descKey)}
                 onClick={() => onChangeConfig(item.key, !active)}
               />
             );

@@ -1,9 +1,7 @@
 import { Plus, X } from "lucide-react";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
+import { useI18n } from "../../../contexts/I18nContext";
 
 type TagsPanelProps = {
-  locale: LocaleSetting;
   tags: string[];
   tagInput: string;
   sectionStatus: { tone: "green" | "yellow" | "red"; label: string; detail: string };
@@ -13,7 +11,6 @@ type TagsPanelProps = {
 };
 
 export function TagsPanel({
-  locale,
   tags,
   tagInput,
   sectionStatus,
@@ -21,11 +18,12 @@ export function TagsPanel({
   onAddTag,
   onRemoveTag,
 }: TagsPanelProps) {
+  const { t } = useI18n();
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <label className="text-[10px] font-extrabold tracking-wider text-gray-500 uppercase">
-          {t(locale, "ui.stream.tags.title")}
+          {t("ui.stream.tags.title")}
         </label>
         <div className="flex items-center gap-1.5 rounded-md border border-white/8 bg-white/3 px-2 py-0.5 text-[10px]">
           <span
@@ -45,7 +43,7 @@ export function TagsPanel({
       <div className="min-h-11 rounded-lg border border-white/5 bg-white/1.5 p-2">
         {tags.length === 0 ? (
           <p className="px-1.5 py-1 text-xs text-gray-500 font-medium">
-            {t(locale, "ui.stream.tags.empty")}
+            {t("ui.stream.tags.empty")}
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
@@ -59,7 +57,7 @@ export function TagsPanel({
                   type="button"
                   onClick={() => onRemoveTag(tag)}
                   className="ml-1.5 rounded p-0.5 text-bili-blue/60 transition-colors hover:bg-bili-blue/20 hover:text-bili-blue"
-                  title={t(locale, "ui.stream.tags.delete")}
+                  title={t("ui.stream.tags.delete")}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -81,7 +79,7 @@ export function TagsPanel({
               onAddTag();
             }
           }}
-          placeholder={t(locale, "ui.stream.tags.placeholder")}
+          placeholder={t("ui.stream.tags.placeholder")}
           className="flex-1 rounded-lg border border-white/8 bg-white/1.5 px-3.5 py-2 text-xs text-white transition-all focus:border-bili-blue/40 focus:bg-white/3 focus:outline-none"
         />
         <button

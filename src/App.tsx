@@ -1,11 +1,10 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import "./App.css";
 import { HeaderBar } from "./components/layout/HeaderBar";
 import { LogDrawer } from "./components/layout/LogDrawer";
 import { Sidebar } from "./components/layout/Sidebar";
-import { ConfirmActionModal } from "./components/shared/ConfirmActionModal";
 import { FaceAuthModal } from "./components/shared/FaceAuthModal";
-import { TopNoticeStack } from "./components/shared/TopNoticeStack";
+import { useSetLocale } from "./contexts/I18nContext";
 import { AccountTab } from "./features/account/AccountTab";
 import { DanmuTab } from "./features/danmu/DanmuTab";
 import { LiveOnlineRankPanel } from "./features/danmu/LiveOnlineRankPanel";
@@ -27,11 +26,16 @@ function App() {
   const controller = useStudioController();
   const { actions, refs, state } = controller;
   const locale = (state.appConfig?.locale || "auto") as LocaleSetting;
+  const setLocale = useSetLocale();
   const liveSessionState = resolveSessionLiveState(state.session);
   const [dashboardRefreshToken, setDashboardRefreshToken] = useState(0);
   const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
   const [streamSyncing, setStreamSyncing] = useState(false);
   const [accountsRefreshing, setAccountsRefreshing] = useState(false);
+
+  useEffect(() => {
+    setLocale(locale);
+  }, [locale, setLocale]);
 
   const handleSyncStream = useCallback(async () => {
     if (streamSyncing) {
@@ -66,10 +70,8 @@ function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
-      <TopNoticeStack notices={state.topNotices} onDismiss={actions.dismissTopNotice} />
       <Sidebar
         activeTab={state.activeTab}
-        locale={locale}
         roomId={state.session?.room_id}
         roomBaseHost={state.appConfig?.host_live_web}
         liveSessionPhase={liveSessionState.phase}
@@ -83,7 +85,6 @@ function App() {
       <main className="relative flex flex-1 flex-col overflow-hidden">
         <HeaderBar
           activeTab={state.activeTab}
-          locale={locale}
           headerDragRef={refs.headerDragRef}
           onRefreshAccounts={handleRefreshAccounts}
           onSyncStream={handleSyncStream}
@@ -112,7 +113,6 @@ function App() {
         <div className={`flex-1 ${state.activeTab === "danmu" ? "overflow-hidden flex flex-col" : "overflow-y-auto p-8 app-scrollbar"}`}>
           {state.activeTab === "account" && (
             <AccountTab
-              locale={locale}
               accounts={state.accounts}
               currentUser={state.currentUser}
               qrcode={state.qrcode}
@@ -135,7 +135,6 @@ function App() {
               }
             >
               <DashboardTab
-                locale={locale}
                 currentUid={state.currentUser?.uid ?? null}
                 refreshToken={dashboardRefreshToken}
                 onRefreshingChange={setDashboardRefreshing}
@@ -145,7 +144,6 @@ function App() {
 
           {state.activeTab === "stream" && (
             <StreamTab
-              locale={locale}
               state={state}
               actions={{
                 onSelectTab: actions.setActiveTab,
@@ -176,7 +174,6 @@ function App() {
 
           {state.activeTab === "danmu" && (
             <DanmuTab
-              locale={locale}
               appConfig={state.appConfig}
               currentUser={state.currentUser}
 
@@ -218,7 +215,6 @@ function App() {
 
           {state.activeTab === "project" && (
             <ProjectTab
-              locale={locale}
               appVersion={state.appVersion}
               appBundleType={state.appBundleType}
               availableAppUpdateVersion={state.availableAppUpdateVersion}
@@ -233,7 +229,6 @@ function App() {
             <SettingsTab
               appConfig={state.appConfig}
               hasPendingConfigChanges={state.hasPendingConfigChanges}
-              locale={locale}
               savingConfig={state.savingConfig}
               savingLocale={state.savingLocale}
               onChangeConfig={actions.updateAppConfig}
@@ -246,7 +241,6 @@ function App() {
 
         {state.showLogs && (
           <LogDrawer
-            locale={locale}
             logs={state.logs}
             onClearLogs={actions.clearLogs}
             onClose={actions.closeLogs}
@@ -255,7 +249,6 @@ function App() {
 
         {state.activeTab === "danmu" && state.showLiveOnlineRankPanel && (
           <LiveOnlineRankPanel
-            locale={locale}
             liveOnlineRankLoading={state.liveOnlineRankLoading}
             liveOnlineRankItems={state.liveOnlineRankData?.online_rank_items || []}
             onlineAudienceCount={state.liveOnlineRankData?.online_num || 0}
@@ -266,7 +259,6 @@ function App() {
 
         {state.activeTab === "danmu" && state.showUserManagePanel && (
           <LiveUserManagePanel
-            locale={locale}
             activeTab={state.userManageActiveTab}
             onChangeTab={actions.setUserManageActiveTab}
             silentListLoading={state.liveSilentUserListLoading}
@@ -303,27 +295,10 @@ function App() {
 
       {state.showFaceModal && (
         <FaceAuthModal
-          locale={locale}
           faceQr={state.faceQr}
           faceQrContent={state.faceQrContent}
           onClose={actions.closeFaceModal}
           onRetry={actions.retryStartLive}
-        />
-      )}
-      {state.showConfirmModal && (
-        <ConfirmActionModal
-          locale={locale}
-          title={state.confirmModalTitle}
-          description={state.confirmModalDescription}
-          confirmText={state.confirmModalConfirmText}
-          showCancel={state.confirmModalShowCancel}
-          tone={state.confirmModalTone}
-          selectLabel={state.confirmModalSelectLabel}
-          selectOptions={state.confirmModalSelectOptions}
-          selectValue={state.confirmModalSelectValue}
-          onSelectValueChange={actions.setConfirmSelectValue}
-          onCancel={actions.cancelConfirmAction}
-          onConfirm={actions.confirmAction}
         />
       )}
     </div>

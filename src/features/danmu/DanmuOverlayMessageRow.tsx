@@ -1,5 +1,6 @@
 import { memo } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { useLocale } from "../../contexts/I18nContext";
 import type { DanmuMsg, User } from "../../types/studio";
 import type { LocaleSetting } from "../../utils/i18n";
 import { resolveBackendMessage, t } from "../../utils/i18n";
@@ -62,7 +63,6 @@ const resolveOverlayContent = (message: DanmuMsg, locale: LocaleSetting): ReactN
       return (
         <DanmuSegments
           message={message}
-          locale={locale}
           emoticonHeight={16}
           emoticonAlignClass="align-[-0.3rem]"
         />
@@ -136,12 +136,11 @@ const resolveSenderTone = (
 function DanmuOverlayMessageRowBase({
   message,
   currentUser,
-  locale,
 }: {
   message: DanmuMsg;
   currentUser: User | null;
-  locale: LocaleSetting;
 }) {
+  const locale = useLocale();
   const localizedSender = resolveBackendMessage(message.sender, locale).trim();
   const content = resolveOverlayContent(message, locale);
   const senderTone = resolveSenderTone(message, currentUser, locale, localizedSender);

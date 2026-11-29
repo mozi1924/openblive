@@ -1,9 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t } from "../../utils/i18n";
+import { useI18n } from "../../contexts/I18nContext";
 
 type ConfirmActionModalProps = {
-  locale: LocaleSetting;
   title: string;
   description: string;
   confirmText?: string;
@@ -18,7 +16,6 @@ type ConfirmActionModalProps = {
 };
 
 export function ConfirmActionModal({
-  locale,
   title,
   description,
   confirmText,
@@ -31,6 +28,7 @@ export function ConfirmActionModal({
   onCancel,
   onConfirm,
 }: ConfirmActionModalProps) {
+  const { t } = useI18n();
   const isDanger = tone === "danger";
   const showSelect =
     Boolean(selectLabel) &&
@@ -80,7 +78,7 @@ export function ConfirmActionModal({
               className="flex-1 rounded-xl border border-white/10 bg-white/5 py-3 text-xs font-semibold transition-all duration-150 active:scale-95 hover:border-white/20 hover:bg-white/10"
               onClick={onCancel}
             >
-              {t(locale, "ui.confirm.cancel")}
+              {t("ui.confirm.cancel")}
             </button>
           )}
           <button
@@ -93,7 +91,7 @@ export function ConfirmActionModal({
             }`}
             onClick={onConfirm}
           >
-            {confirmText || t(locale, "ui.confirm.ok")}
+            {confirmText || t("ui.confirm.ok")}
           </button>
         </div>
       </div>

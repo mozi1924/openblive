@@ -21,7 +21,6 @@ type UseStudioControllerEffectsParams = {
   titleDirtyRef: MutableRefObject<boolean>;
   areaDirtyRef: MutableRefObject<boolean>;
   tagsDirtyRef: MutableRefObject<boolean>;
-  confirmResolverRef: MutableRefObject<((accepted: boolean) => void) | null>;
   danmuEndRef: RefObject<HTMLDivElement | null>;
   danmus: DanmuMsg[];
   refreshSession: () => Promise<void>;
@@ -72,7 +71,6 @@ export function useStudioControllerEffects({
   titleDirtyRef,
   areaDirtyRef,
   tagsDirtyRef,
-  confirmResolverRef,
   danmuEndRef,
   danmus,
   refreshSession,
@@ -136,16 +134,6 @@ export function useStudioControllerEffects({
       tagsKey !== submittedTagsKey &&
       tagsKey !== effectiveTagsKey;
   }, [child, cover, parent, profileState, tags, title, coverDirtyRef, titleDirtyRef, areaDirtyRef, tagsDirtyRef]);
-
-  useEffect(
-    () => () => {
-      if (confirmResolverRef.current) {
-        confirmResolverRef.current(false);
-        confirmResolverRef.current = null;
-      }
-    },
-    [confirmResolverRef],
-  );
 
   useEffect(() => {
     danmuEndRef.current?.scrollIntoView({ behavior: "smooth" });

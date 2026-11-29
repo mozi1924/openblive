@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Info, Pin, Send, SmilePlus, X } from "lucide-react";
+import { I18nProvider } from "../contexts/I18nContext";
 import { studioApi } from "../services/studioApi";
 import type { AppConfig, LiveEmoticonPackage, StudioStateEvent, User } from "../types/studio";
 import { createLiveEmoticonIndex, createSelfDanmuMessage, shouldFilterDanmuMessage } from "../utils/danmu";
@@ -263,8 +264,9 @@ export function DanmuOverlayApp() {
   };
 
   return (
-    <div
-      className="flex h-screen w-screen overflow-hidden rounded-[16px] text-[#eaf2ff]"
+    <I18nProvider locale={locale}>
+      <div
+        className="flex h-screen w-screen overflow-hidden rounded-[16px] text-[#eaf2ff]"
       style={{
         backgroundColor: `rgba(8, 12, 19, ${panelOpacityRatio})`,
       }}
@@ -346,7 +348,6 @@ export function DanmuOverlayApp() {
                   key={message.id}
                   message={message}
                   currentUser={currentUser}
-                  locale={locale}
                 />
               ))}
               <div ref={messageEndRef} />
@@ -363,7 +364,6 @@ export function DanmuOverlayApp() {
           <div ref={composerRef} className="relative">
             {openPanel ? (
               <EmoticonPickerPanel
-                locale={locale}
                 panelRef={floatingPanelRef}
                 packages={liveEmoticonPackages}
                 loading={liveEmoticonsLoading}
@@ -510,6 +510,7 @@ export function DanmuOverlayApp() {
           </div>
         ) : null}
       </div>
-    </div>
+      </div>
+    </I18nProvider>
   );
 }

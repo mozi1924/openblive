@@ -1,10 +1,9 @@
 import type { RefObject } from "react";
+import { useI18n } from "../../contexts/I18nContext";
 import type { LiveEmoticonPackage } from "../../types/studio";
 import { resolveEmoticonStyle } from "../../utils/danmu";
-import { t, type LocaleSetting } from "../../utils/i18n";
 
 type EmoticonPickerPanelProps = {
-  locale: LocaleSetting;
   panelRef: RefObject<HTMLDivElement | null>;
   packages: LiveEmoticonPackage[];
   loading: boolean;
@@ -16,13 +15,13 @@ type EmoticonPickerPanelProps = {
  * Floating emoticon picker shared between DanmuTab and DanmuOverlayApp.
  */
 export function EmoticonPickerPanel({
-  locale,
   panelRef,
   packages,
   loading,
   onSelectEmoticon,
   compact = false,
 }: EmoticonPickerPanelProps) {
+  const { t } = useI18n();
   const totalCount = packages.reduce((count, pkg) => count + pkg.emoticons.length, 0);
   const hasEmoticons = totalCount > 0;
 
@@ -39,10 +38,10 @@ export function EmoticonPickerPanel({
       <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
         <div>
           <p className="text-sm font-semibold text-white">
-            {t(locale, "ui.danmu.emoticon.panel_title")}
+            {t("ui.danmu.emoticon.panel_title")}
           </p>
           <p className="text-[10px] text-gray-500">
-            {t(locale, "ui.danmu.emoticon.panel_desc")}
+            {t("ui.danmu.emoticon.panel_desc")}
           </p>
         </div>
         <span className="rounded-full border border-white/5 bg-white/5 px-2 py-0.5 text-[10px] font-mono text-gray-400">
@@ -57,11 +56,11 @@ export function EmoticonPickerPanel({
       >
         {loading ? (
           <div className="flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-10 text-xs text-gray-400">
-            {t(locale, "ui.danmu.emoticon.loading")}
+            {t("ui.danmu.emoticon.loading")}
           </div>
         ) : !hasEmoticons ? (
           <div className="flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-10 text-center text-xs text-gray-400">
-            {t(locale, "ui.danmu.emoticon.empty")}
+            {t("ui.danmu.emoticon.empty")}
           </div>
         ) : (
           <div className="space-y-4">

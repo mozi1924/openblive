@@ -1,12 +1,10 @@
 import { useState } from "react";
+import { useI18n } from "../../../contexts/I18nContext";
 import { ChevronDown, Globe } from "lucide-react";
 import { SETTINGS_INPUT_CLASS } from "../../../components/ui/SettingsPrimitives";
 import type { AppConfig } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
 
 type AdvancedSettingsSectionProps = {
-  locale: LocaleSetting;
   appConfig: AppConfig;
   onChangeConfig: <K extends keyof AppConfig>(key: K, value: AppConfig[K]) => void;
   onGenerateHttpUserAgent: () => Promise<void>;
@@ -94,11 +92,11 @@ const ADVANCED_FIELDS: Array<{
 ];
 
 export function AdvancedSettingsSection({
-  locale,
   appConfig,
   onChangeConfig,
   onGenerateHttpUserAgent,
 }: AdvancedSettingsSectionProps) {
+  const { t } = useI18n();
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const clearAdvancedConfig = () => {
@@ -117,7 +115,7 @@ export function AdvancedSettingsSection({
         <div className="flex items-center space-x-2">
           <Globe className="h-4 w-4 text-amber-300" />
           <span className="text-[10px] font-extrabold tracking-widest text-amber-200/90 uppercase">
-            {t(locale, "ui.settings.advanced.title")}
+            {t("ui.settings.advanced.title")}
           </span>
         </div>
         <ChevronDown
@@ -128,7 +126,7 @@ export function AdvancedSettingsSection({
       </button>
 
       <p className="mt-1.5 text-xs font-medium text-gray-400">
-        {t(locale, "ui.settings.advanced.desc")}
+        {t("ui.settings.advanced.desc")}
       </p>
       <div className="mt-3 flex justify-end">
         <button
@@ -136,7 +134,7 @@ export function AdvancedSettingsSection({
           onClick={clearAdvancedConfig}
           className="rounded-lg border border-amber-300/25 px-3 py-1.5 text-[10px] font-semibold text-amber-100 transition-colors hover:border-amber-200/40 hover:bg-amber-200/10"
         >
-          {t(locale, "ui.settings.advanced.clear")}
+          {t("ui.settings.advanced.clear")}
         </button>
       </div>
 
@@ -147,14 +145,14 @@ export function AdvancedSettingsSection({
               <div key={field.key} className="space-y-1 sm:col-span-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold tracking-wide text-gray-500 uppercase">
-                    {t(locale, field.labelKey)}
+                    {t(field.labelKey)}
                   </span>
                   <button
                     type="button"
                     onClick={() => void onGenerateHttpUserAgent()}
                     className="rounded border border-white/10 px-2 py-0.5 text-[9px] font-semibold text-gray-300 transition-colors hover:border-white/20 hover:bg-white/8 hover:text-white"
                   >
-                    {t(locale, "ui.settings.advanced.http_user_agent.generate")}
+                    {t("ui.settings.advanced.http_user_agent.generate")}
                   </button>
                 </div>
                 <input
@@ -170,7 +168,7 @@ export function AdvancedSettingsSection({
                 className={`space-y-1 ${field.fullWidth ? "sm:col-span-2" : ""}`}
               >
                 <span className="text-[10px] font-bold tracking-wide text-gray-500 uppercase">
-                  {t(locale, field.labelKey)}
+                  {t(field.labelKey)}
                 </span>
                 <input
                   className={SETTINGS_INPUT_CLASS}
@@ -182,7 +180,7 @@ export function AdvancedSettingsSection({
             ),
           )}
           <p className="text-[10px] font-medium leading-relaxed text-gray-500 sm:col-span-2">
-            {t(locale, "ui.settings.advanced.hint")}
+            {t("ui.settings.advanced.hint")}
           </p>
         </div>
       )}

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useLocale } from "../../contexts/I18nContext";
 import type { LiveVoteInfo, LiveVotePanelData } from "../../types/studio";
 import type { LocaleSetting } from "../../utils/i18n";
 import { t, tf } from "../../utils/i18n";
 
 type LiveVotePanelProps = {
-  locale: LocaleSetting;
   panelRef: RefObject<HTMLDivElement | null>;
   liveVotePanel: LiveVotePanelData | null;
   liveVoteHistory: LiveVoteInfo[];
@@ -83,7 +83,6 @@ const alignedSelectClassName =
   "h-11 w-full appearance-none rounded-xl border border-white/8 bg-gradient-to-br from-[#0b111c] to-[#090b0f] px-3.5 text-xs text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all hover:border-white/12 focus:border-bili-blue/40 focus:outline-none";
 
 export function LiveVotePanel({
-  locale,
   panelRef,
   liveVotePanel,
   liveVoteHistory,
@@ -105,6 +104,7 @@ export function LiveVotePanel({
   onCreateLiveVote,
   onTerminateLiveVote,
 }: LiveVotePanelProps) {
+  const locale = useLocale();
   const activeVote = liveVotePanel?.vote_info ?? null;
   const hasActiveVote = isManageableVoteStatus(activeVote?.status ?? 0);
   const [remainingVoteMs, setRemainingVoteMs] = useState<number | null>(null);

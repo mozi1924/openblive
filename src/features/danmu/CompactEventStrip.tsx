@@ -12,8 +12,8 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
+import { useI18n } from "../../contexts/I18nContext";
 import type { DanmuMsg } from "../../types/studio";
-import { resolveBackendMessage, t, type LocaleSetting } from "../../utils/i18n";
 
 type CompactEventMeta = {
   labelKey: string;
@@ -135,15 +135,14 @@ const resolveCompactEventMeta = (message: DanmuMsg): CompactEventMeta => {
 };
 
 export function CompactEventStrip({
-  locale,
   message,
 }: {
-  locale: LocaleSetting;
   message: DanmuMsg;
 }) {
+  const { t, resolveBackendMessage } = useI18n();
   const meta = resolveCompactEventMeta(message);
   const Icon = meta.icon;
-  const content = resolveBackendMessage(message.content, locale);
+  const content = resolveBackendMessage(message.content);
 
   return (
     <div className="mt-2.5 flex w-full justify-center">
@@ -152,7 +151,7 @@ export function CompactEventStrip({
       >
         <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/25 px-1.5 py-0.5 text-[8px] font-black tracking-[0.14em]">
           <Icon className="h-3.5 w-3.5" />
-          <span>{t(locale, meta.labelKey)}</span>
+          <span>{t(meta.labelKey)}</span>
         </span>
         <span className="truncate text-[11px] font-medium text-gray-100">{content}</span>
         <span className="font-mono text-[9px] text-gray-300/90">{message.time}</span>

@@ -1,10 +1,9 @@
+import { useI18n } from "../../contexts/I18nContext";
 import type { DanmuMsg } from "../../types/studio";
 import { resolveEmoticonStyle } from "../../utils/danmu";
-import { resolveBackendMessage, type LocaleSetting } from "../../utils/i18n";
 
 type DanmuSegmentsProps = {
   message: DanmuMsg;
-  locale: LocaleSetting;
   emoticonHeight?: number;
   emoticonAlignClass?: string;
 };
@@ -15,12 +14,13 @@ type DanmuSegmentsProps = {
  */
 export function DanmuSegments({
   message,
-  locale,
   emoticonHeight = 24,
   emoticonAlignClass = "align-[-0.35rem]",
 }: DanmuSegmentsProps) {
+  const { resolveBackendMessage } = useI18n();
+
   if (!message.segments?.length) {
-    return <>{resolveBackendMessage(message.content, locale)}</>;
+    return <>{resolveBackendMessage(message.content)}</>;
   }
 
   return (
@@ -28,7 +28,7 @@ export function DanmuSegments({
       {message.segments.map((segment, index) =>
         segment.type === "text" ? (
           <span key={`${message.id}-text-${index}`} className="whitespace-pre-wrap break-all">
-            {resolveBackendMessage(segment.text, locale)}
+            {resolveBackendMessage(segment.text)}
           </span>
         ) : (
           <img

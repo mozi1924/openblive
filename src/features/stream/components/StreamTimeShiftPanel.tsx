@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../../contexts/I18nContext";
 import { Timer } from "lucide-react";
 import { studioApi } from "../../../services/studioApi";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { resolveBackendMessage, t, tf } from "../../../utils/i18n";
 
 type StreamTimeShiftPanelProps = {
-  locale: LocaleSetting;
   uid: number;
   roomId?: string;
 };
 
-export function StreamTimeShiftPanel({ locale, uid, roomId }: StreamTimeShiftPanelProps) {
+export function StreamTimeShiftPanel({ uid, roomId }: StreamTimeShiftPanelProps) {
+  const { locale, t, tf, resolveBackendMessage } = useI18n();
   const [timeShift, setTimeShift] = useState(0);
   const [minTimeShift, setMinTimeShift] = useState(0);
   const [maxTimeShift, setMaxTimeShift] = useState(300);
@@ -45,8 +44,8 @@ export function StreamTimeShiftPanel({ locale, uid, roomId }: StreamTimeShiftPan
         if (!cancelled) {
           setStatusMessage({
             tone: "err",
-            text: tf(locale, "ui.stream.time_shift.load_failed", {
-              msg: resolveBackendMessage(String(error), locale),
+            text: tf("ui.stream.time_shift.load_failed", {
+              msg: resolveBackendMessage(String(error)),
             }),
           });
         }
@@ -77,13 +76,13 @@ export function StreamTimeShiftPanel({ locale, uid, roomId }: StreamTimeShiftPan
       setTimeShift(clamped);
       setStatusMessage({
         tone: "ok",
-        text: tf(locale, "ui.stream.time_shift.saved", { value: String(clamped) }),
+        text: tf("ui.stream.time_shift.saved", { value: String(clamped) }),
       });
     } catch (error) {
       setStatusMessage({
         tone: "err",
-        text: tf(locale, "ui.stream.time_shift.save_failed", {
-          msg: resolveBackendMessage(String(error), locale),
+        text: tf("ui.stream.time_shift.save_failed", {
+          msg: resolveBackendMessage(String(error)),
         }),
       });
     } finally {
@@ -97,15 +96,15 @@ export function StreamTimeShiftPanel({ locale, uid, roomId }: StreamTimeShiftPan
         <div className="flex items-center gap-1.5">
           <Timer className="h-3.5 w-3.5 text-bili-blue" />
           <label className="text-[10px] font-extrabold tracking-wider text-gray-500 uppercase">
-            {t(locale, "ui.stream.time_shift.label")}
+            {t("ui.stream.time_shift.label")}
           </label>
         </div>
         <span className="text-[10px] font-mono font-bold text-gray-300">
-          {tf(locale, "ui.stream.time_shift.unit", { value: String(timeShift) })}
+          {tf("ui.stream.time_shift.unit", { value: String(timeShift) })}
         </span>
       </div>
 
-      <p className="text-[11px] text-gray-500">{t(locale, "ui.stream.time_shift.desc")}</p>
+      <p className="text-[11px] text-gray-500">{t("ui.stream.time_shift.desc")}</p>
 
       <div className="flex flex-wrap items-center gap-3">
         <input
@@ -133,13 +132,13 @@ export function StreamTimeShiftPanel({ locale, uid, roomId }: StreamTimeShiftPan
           onClick={() => void handleSave()}
           className="flex h-9 items-center justify-center rounded-lg border border-bili-blue/20 bg-bili-blue/10 px-4 text-xs font-bold text-bili-blue transition-all hover:bg-bili-blue hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {t(locale, "ui.stream.time_shift.save")}
+          {t("ui.stream.time_shift.save")}
         </button>
       </div>
 
       <div className="flex items-center justify-between text-[10px] text-gray-500">
         <span>
-          {tf(locale, "ui.stream.time_shift.range", {
+          {tf("ui.stream.time_shift.range", {
             min: String(minTimeShift),
             max: String(maxTimeShift),
           })}

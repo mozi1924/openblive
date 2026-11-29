@@ -9,15 +9,13 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useI18n } from "../../contexts/I18nContext";
 import { AppLogo } from "../branding/AppLogo";
 import type { ActiveTab, User } from "../../types/studio";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t } from "../../utils/i18n";
 import type { LiveSessionPhase } from "../../utils/liveStatus";
 
 type SidebarProps = {
   activeTab: ActiveTab;
-  locale: LocaleSetting;
   roomId?: string;
   roomBaseHost?: string;
   liveSessionPhase: LiveSessionPhase;
@@ -43,7 +41,6 @@ const tabs: Array<{
 
 export function Sidebar({
   activeTab,
-  locale,
   roomId,
   roomBaseHost,
   liveSessionPhase,
@@ -53,6 +50,7 @@ export function Sidebar({
   onSelectTab,
   onToggleLogs,
 }: SidebarProps) {
+  const { t } = useI18n();
   const liveRoomUrl = (() => {
     if (!roomId) {
       return "";
@@ -117,7 +115,7 @@ export function Sidebar({
                   : "text-gray-500 group-hover:text-gray-300"
               }`}
             />
-            <span className="text-xs">{t(locale, labelKey)}</span>
+            <span className="text-xs">{t(labelKey)}</span>
           </button>
         ))}
       </nav>
@@ -164,10 +162,10 @@ export function Sidebar({
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold text-gray-300 uppercase tracking-wider">
                 {liveSessionPhase === "live"
-                  ? t(locale, "ui.sidebar.live.on")
+                  ? t("ui.sidebar.live.on")
                   : liveSessionPhase === "round"
-                    ? t(locale, "ui.sidebar.live.round")
-                    : t(locale, "ui.sidebar.live.off")}
+                    ? t("ui.sidebar.live.round")
+                    : t("ui.sidebar.live.off")}
               </span>
               {roomId && (
                 <button
@@ -181,7 +179,7 @@ export function Sidebar({
               )}
             </div>
             <p className="mt-0.5 truncate text-[10px] text-gray-500 font-mono">
-              {roomId ? `Room: ${roomId}` : t(locale, "ui.sidebar.room.disconnected")}
+              {roomId ? `Room: ${roomId}` : t("ui.sidebar.room.disconnected")}
             </p>
           </div>
         </div>
@@ -191,7 +189,7 @@ export function Sidebar({
           className="no-drag mt-3 flex w-full items-center justify-center rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs text-gray-300 transition-all duration-200 hover:border-white/20 hover:bg-white/10"
         >
           <Terminal className="mr-2 h-3.5 w-3.5 text-gray-400" />
-          {showLogs ? t(locale, "ui.sidebar.logs.toggle.hide") : t(locale, "ui.sidebar.logs.toggle.show")}
+          {showLogs ? t("ui.sidebar.logs.toggle.hide") : t("ui.sidebar.logs.toggle.show")}
         </button>
       </div>
     </aside>

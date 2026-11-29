@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardTab } from "./DashboardTab";
+import { I18nProvider } from "../../contexts/I18nContext";
 import type { LiveDashboardSnapshot } from "../../types/studio";
 
 const snapshot: LiveDashboardSnapshot = {
@@ -102,7 +103,11 @@ describe("DashboardTab", () => {
       reload: vi.fn(),
     });
 
-    render(<DashboardTab locale="zh-CN" currentUid="1001" />);
+    render(
+      <I18nProvider locale="zh-CN">
+        <DashboardTab currentUid="1001" />
+      </I18nProvider>,
+    );
 
     expect(screen.getByText("暂无可展示的直播数据")).toBeTruthy();
   });
@@ -117,7 +122,11 @@ describe("DashboardTab", () => {
       reload: vi.fn(),
     });
 
-    render(<DashboardTab locale="zh-CN" currentUid="1001" />);
+    render(
+      <I18nProvider locale="zh-CN">
+        <DashboardTab currentUid="1001" />
+      </I18nProvider>,
+    );
 
     expect(screen.getByText("最近多场趋势")).toBeTruthy();
     expect(screen.getByText("Night Stream")).toBeTruthy();
@@ -157,7 +166,11 @@ describe("DashboardTab", () => {
       reload: vi.fn(),
     });
 
-    render(<DashboardTab locale="zh-CN" currentUid="1001" />);
+    render(
+      <I18nProvider locale="zh-CN">
+        <DashboardTab currentUid="1001" />
+      </I18nProvider>,
+    );
 
     expect(screen.getByText("最近下播快报")).toBeTruthy();
     expect(screen.getByText("直播间被切断（掐播）")).toBeTruthy();
@@ -175,7 +188,11 @@ describe("DashboardTab", () => {
       reload: vi.fn(),
     });
 
-    render(<DashboardTab locale="zh-CN" currentUid="another-account" />);
+    render(
+      <I18nProvider locale="zh-CN">
+        <DashboardTab currentUid="another-account" />
+      </I18nProvider>,
+    );
 
     expect(screen.getAllByText("暂无可展示的直播数据").length).toBeGreaterThan(0);
   });

@@ -1,9 +1,7 @@
 import { BookOpen, HeartHandshake, Layers3, Wrench, Link as LinkIcon, RefreshCcw, Download } from "lucide-react";
-import type { LocaleSetting } from "../../utils/i18n";
-import { t, tf } from "../../utils/i18n";
+import { useI18n } from "../../contexts/I18nContext";
 
 type ProjectTabProps = {
-  locale: LocaleSetting;
   appVersion: string;
   appBundleType: string | null;
   availableAppUpdateVersion: string | null;
@@ -40,7 +38,6 @@ const acknowledgements = [
 ] as const;
 
 export function ProjectTab({
-  locale,
   appVersion,
   appBundleType,
   availableAppUpdateVersion,
@@ -49,28 +46,29 @@ export function ProjectTab({
   onCheckAppUpdate,
   onRunPlatformUpdateAction,
 }: ProjectTabProps) {
+  const { t, tf } = useI18n();
   const hasAvailableUpdate = Boolean(availableAppUpdateVersion?.trim());
   const actionDisabled = checkingAppUpdate || installingAppUpdate;
   const updateActionLabel = (() => {
     if (appBundleType === "deb" || appBundleType === "rpm") {
-      return t(locale, "ui.project.update.install.pkg");
+      return t("ui.project.update.install.pkg");
     }
     if (appBundleType === "app") {
-      return t(locale, "ui.project.update.install.dmg");
+      return t("ui.project.update.install.dmg");
     }
-    return t(locale, "ui.project.update.install");
+    return t("ui.project.update.install");
   })();
   const actionLabel = (() => {
     if (installingAppUpdate) {
-      return t(locale, "ui.project.update.installing");
+      return t("ui.project.update.installing");
     }
     if (checkingAppUpdate) {
-      return t(locale, "ui.project.update.checking");
+      return t("ui.project.update.checking");
     }
     if (hasAvailableUpdate) {
       return updateActionLabel;
     }
-    return t(locale, "ui.project.update.check");
+    return t("ui.project.update.check");
   })();
 
   return (
@@ -79,25 +77,25 @@ export function ProjectTab({
         <div className="mb-3 flex items-center gap-2 text-bili-blue">
           <BookOpen className="h-4 w-4" />
           <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
-            {t(locale, "ui.project.about.badge")}
+            {t("ui.project.about.badge")}
           </span>
         </div>
         <h3 className="text-base font-bold text-white">OpenBLive Studio</h3>
-        <p className="mt-2 text-xs leading-6 text-gray-300">{t(locale, "ui.project.about.desc")}</p>
+        <p className="mt-2 text-xs leading-6 text-gray-300">{t("ui.project.about.desc")}</p>
         <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/8 bg-white/2 p-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
             <p className="text-[11px] text-gray-400">
-              {t(locale, "ui.project.update.current_version")}
+              {t("ui.project.update.current_version")}
               <span className="ml-1 font-mono text-cyan-300">v{appVersion || "--"}</span>
             </p>
             {hasAvailableUpdate ? (
               <p className="text-[11px] text-emerald-300">
-                {tf(locale, "ui.project.update.available", {
+                {tf("ui.project.update.available", {
                   version: availableAppUpdateVersion || "--",
                 })}
               </p>
             ) : (
-              <p className="text-[11px] text-gray-500">{t(locale, "ui.project.update.none_short")}</p>
+              <p className="text-[11px] text-gray-500">{t("ui.project.update.none_short")}</p>
             )}
           </div>
           <button
@@ -126,7 +124,7 @@ export function ProjectTab({
         <div className="mb-4 flex items-center gap-2 text-cyan-300">
           <LinkIcon className="h-4 w-4" />
           <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
-            {t(locale, "ui.project.links.badge")}
+            {t("ui.project.links.badge")}
           </span>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -136,8 +134,8 @@ export function ProjectTab({
             rel="noreferrer"
             className="rounded-xl border border-white/8 bg-white/2 px-4 py-3 transition-colors hover:border-bili-blue/40 hover:bg-bili-blue/8"
           >
-            <p className="text-xs font-semibold text-bili-blue">{t(locale, "ui.project.links.repo.title")}</p>
-            <p className="mt-1 text-[11px] text-gray-400">{t(locale, "ui.project.links.repo.desc")}</p>
+            <p className="text-xs font-semibold text-bili-blue">{t("ui.project.links.repo.title")}</p>
+            <p className="mt-1 text-[11px] text-gray-400">{t("ui.project.links.repo.desc")}</p>
           </a>
           <a
             href="https://mozi1924.com/about/"
@@ -145,8 +143,8 @@ export function ProjectTab({
             rel="noreferrer"
             className="rounded-xl border border-white/8 bg-white/2 px-4 py-3 transition-colors hover:border-bili-blue/40 hover:bg-bili-blue/8"
           >
-            <p className="text-xs font-semibold text-bili-blue">{t(locale, "ui.project.links.site.title")}</p>
-            <p className="mt-1 text-[11px] text-gray-400">{t(locale, "ui.project.links.site.desc")}</p>
+            <p className="text-xs font-semibold text-bili-blue">{t("ui.project.links.site.title")}</p>
+            <p className="mt-1 text-[11px] text-gray-400">{t("ui.project.links.site.desc")}</p>
           </a>
         </div>
       </section>
@@ -155,14 +153,14 @@ export function ProjectTab({
         <div className="mb-4 flex items-center gap-2 text-amber-300">
           <HeartHandshake className="h-4 w-4" />
           <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
-            {t(locale, "ui.project.sponsor.badge")}
+            {t("ui.project.sponsor.badge")}
           </span>
         </div>
-        <p className="mb-4 text-xs text-gray-400">{t(locale, "ui.project.sponsor.desc")}</p>
+        <p className="mb-4 text-xs text-gray-400">{t("ui.project.sponsor.desc")}</p>
         <div className="overflow-hidden rounded-xl border border-white/8 bg-white/2 p-2">
           <img
             src="/pay.webp"
-            alt={t(locale, "ui.project.sponsor.alt")}
+            alt={t("ui.project.sponsor.alt")}
             className="w-full rounded-lg object-contain"
             loading="lazy"
           />
@@ -173,7 +171,7 @@ export function ProjectTab({
         <div className="mb-4 flex items-center gap-2 text-bili-pink">
           <Layers3 className="h-4 w-4" />
           <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
-            {t(locale, "ui.project.stack.badge")}
+            {t("ui.project.stack.badge")}
           </span>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -183,7 +181,7 @@ export function ProjectTab({
                 <Icon className="h-4 w-4 text-bili-blue" />
                 <h4 className="text-xs font-semibold">{name}</h4>
               </div>
-              <p className="text-[11px] leading-5 text-gray-400">{t(locale, descKey)}</p>
+              <p className="text-[11px] leading-5 text-gray-400">{t(descKey)}</p>
             </div>
           ))}
         </div>
@@ -193,7 +191,7 @@ export function ProjectTab({
         <div className="mb-4 flex items-center gap-2 text-emerald-300">
           <HeartHandshake className="h-4 w-4" />
           <span className="text-[10px] font-extrabold tracking-widest text-gray-400 uppercase">
-            {t(locale, "ui.project.ack.badge")}
+            {t("ui.project.ack.badge")}
           </span>
         </div>
         <ul className="space-y-2">

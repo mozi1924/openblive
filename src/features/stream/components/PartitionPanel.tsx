@@ -1,9 +1,7 @@
 import { ChevronDown } from "lucide-react";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t } from "../../../utils/i18n";
+import { useI18n } from "../../../contexts/I18nContext";
 
 type PartitionPanelProps = {
-  locale: LocaleSetting;
   parent: string;
   child: string;
   children: string[];
@@ -17,7 +15,6 @@ type PartitionPanelProps = {
 };
 
 export function PartitionPanel({
-  locale,
   parent,
   child,
   children,
@@ -29,11 +26,12 @@ export function PartitionPanel({
   onApplyRecentArea,
   onSubmitArea,
 }: PartitionPanelProps) {
+  const { t } = useI18n();
   return (
     <form onSubmit={(event) => void onSubmitArea(event)} className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <label className="text-[10px] font-extrabold tracking-wider text-gray-500 uppercase">
-          {t(locale, "ui.stream.area.title")}
+          {t("ui.stream.area.title")}
         </label>
         <div className="flex items-center gap-1.5 rounded-md border border-white/8 bg-white/3 px-2 py-0.5 text-[10px]">
           <span
@@ -50,7 +48,7 @@ export function PartitionPanel({
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col space-y-1">
-          <span className="text-[9px] font-bold text-gray-500">{t(locale, "ui.stream.area.parent")}</span>
+          <span className="text-[9px] font-bold text-gray-500">{t("ui.stream.area.parent")}</span>
           <div className="relative">
             <select
               value={parent}
@@ -67,7 +65,7 @@ export function PartitionPanel({
           </div>
         </div>
         <div className="flex flex-col space-y-1">
-          <span className="text-[9px] font-bold text-gray-500">{t(locale, "ui.stream.area.child")}</span>
+          <span className="text-[9px] font-bold text-gray-500">{t("ui.stream.area.child")}</span>
           <div className="relative">
             <select
               value={child}
@@ -105,7 +103,7 @@ export function PartitionPanel({
           type="submit"
           className="flex h-9 items-center justify-center rounded-lg border border-bili-blue/20 bg-bili-blue/10 px-5 text-xs font-bold text-bili-blue transition-all hover:bg-bili-blue hover:text-white active:scale-95"
         >
-          {t(locale, "ui.stream.area.save")}
+          {t("ui.stream.area.save")}
         </button>
       </div>
     </form>

@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
+import { ConfirmDialogProvider } from "./contexts/ConfirmDialogContext";
+import { I18nProvider } from "./contexts/I18nContext";
+import { TopNoticeProvider } from "./contexts/TopNoticeContext";
 import { DanmuOverlayApp } from "./overlay/DanmuOverlayApp";
 import { installContextMenuGuard } from "./utils/contextMenu";
 
@@ -13,6 +16,16 @@ installContextMenuGuard();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {windowLabel === "overlay" ? <DanmuOverlayApp /> : <App />}
+    {windowLabel === "overlay" ? (
+      <DanmuOverlayApp />
+    ) : (
+      <I18nProvider>
+        <TopNoticeProvider>
+          <ConfirmDialogProvider>
+            <App />
+          </ConfirmDialogProvider>
+        </TopNoticeProvider>
+      </I18nProvider>
+    )}
   </React.StrictMode>,
 );

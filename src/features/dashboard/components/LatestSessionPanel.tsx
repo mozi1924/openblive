@@ -1,3 +1,4 @@
+import { useI18n } from "../../../contexts/I18nContext";
 import {
   CartesianGrid,
   Line,
@@ -8,8 +9,6 @@ import {
   YAxis,
 } from "recharts";
 import type { LiveSessionDetail } from "../../../types/studio";
-import type { LocaleSetting } from "../../../utils/i18n";
-import { t, tf } from "../../../utils/i18n";
 import {
   formatCurrency,
   formatDateTime,
@@ -19,14 +18,13 @@ import {
 import { DashboardKpiCard } from "./DashboardKpiCard";
 
 type LatestSessionPanelProps = {
-  locale: LocaleSetting;
   session: LiveSessionDetail;
 };
 
 export function LatestSessionPanel({
-  locale,
   session,
 }: LatestSessionPanelProps) {
+  const { locale, t, tf } = useI18n();
   const chartData = session.session_data.map((point) => ({
     ...point,
     label: formatDateTime(point.ts, locale),
@@ -38,13 +36,13 @@ export function LatestSessionPanel({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-[0.24em] text-gray-500 uppercase">
-            {t(locale, "ui.dashboard.section.latest")}
+            {t("ui.dashboard.section.latest")}
           </p>
           <h3 className="mt-3 truncate text-2xl font-semibold tracking-tight text-white">
             {session.summary.title || session.summary.live_key}
           </h3>
           <p className="mt-2 text-sm text-gray-400">
-            {tf(locale, "ui.dashboard.latest.meta", {
+            {tf("ui.dashboard.latest.meta", {
               date: formatDateTime(session.summary.start_time, locale),
               duration: formatDuration(
                 stats?.live_time || session.summary.duration,
@@ -65,37 +63,37 @@ export function LatestSessionPanel({
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.revenue")}
+          label={t("ui.dashboard.kpi.revenue")}
           value={formatCurrency(stats?.revenue ?? 0, locale)}
           accentClass="text-bili-blue"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.watched")}
+          label={t("ui.dashboard.kpi.watched")}
           value={formatNumber(stats?.watched_count ?? 0, locale)}
           accentClass="text-emerald-300"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.danmu")}
+          label={t("ui.dashboard.kpi.danmu")}
           value={formatNumber(stats?.danmu_num ?? 0, locale)}
           accentClass="text-rose-300"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.fans")}
+          label={t("ui.dashboard.kpi.fans")}
           value={formatNumber(stats?.add_fans ?? 0, locale)}
           accentClass="text-amber-300"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.duration")}
+          label={t("ui.dashboard.kpi.duration")}
           value={formatDuration(stats?.live_time ?? session.summary.duration, locale)}
           accentClass="text-violet-300"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.max_online")}
+          label={t("ui.dashboard.kpi.max_online")}
           value={formatNumber(stats?.max_online ?? 0, locale)}
           accentClass="text-cyan-300"
         />
         <DashboardKpiCard
-          label={t(locale, "ui.dashboard.kpi.new_fans_club")}
+          label={t("ui.dashboard.kpi.new_fans_club")}
           value={formatNumber(stats?.new_fans_club ?? 0, locale)}
           accentClass="text-pink-300"
         />
@@ -104,7 +102,7 @@ export function LatestSessionPanel({
       <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_320px]">
         <div className="rounded-3xl border border-white/6 bg-white/[0.03] p-4">
           <p className="text-[11px] font-semibold tracking-[0.24em] text-gray-500 uppercase">
-            {t(locale, "ui.dashboard.section.timeline")}
+            {t("ui.dashboard.section.timeline")}
           </p>
           {chartData.length > 0 ? (
             <div className="mt-4 h-80 min-w-0">
@@ -126,7 +124,7 @@ export function LatestSessionPanel({
                     }}
                     formatter={(value) => [
                       formatNumber(typeof value === "number" ? value : 0, locale),
-                      t(locale, "ui.dashboard.chart.timeline"),
+                      t("ui.dashboard.chart.timeline"),
                     ]}
                   />
                   <Line
@@ -141,14 +139,14 @@ export function LatestSessionPanel({
             </div>
           ) : (
             <p className="mt-4 text-sm text-gray-400">
-              {t(locale, "ui.dashboard.latest.no_detail")}
+              {t("ui.dashboard.latest.no_detail")}
             </p>
           )}
         </div>
 
         <div className="rounded-3xl border border-white/6 bg-white/[0.03] p-4">
           <p className="text-[11px] font-semibold tracking-[0.24em] text-gray-500 uppercase">
-            {t(locale, "ui.dashboard.section.highlights")}
+            {t("ui.dashboard.section.highlights")}
           </p>
           {session.highlights.length > 0 ? (
             <div className="mt-4 space-y-3">
@@ -170,7 +168,7 @@ export function LatestSessionPanel({
             </div>
           ) : (
             <p className="mt-4 text-sm text-gray-400">
-              {t(locale, "ui.dashboard.highlights.empty")}
+              {t("ui.dashboard.highlights.empty")}
             </p>
           )}
         </div>
