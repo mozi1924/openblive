@@ -102,6 +102,13 @@ pub(crate) async fn start_danmu_monitor_inner(
     if room_id.is_empty() {
         return Err("i18n.common.not_logged_in".into());
     }
+    let buvid = runtime
+        .config
+        .current_uid
+        .as_ref()
+        .and_then(|current_uid| runtime.config.users.get(current_uid))
+        .and_then(|user| openblive_bili::client::parse_cookie_value(&user.cookie, "buvid3"))
+        .unwrap_or_default();
     let client = state.client.clone();
 
     let state_for_cfg = state.clone();
@@ -189,6 +196,7 @@ pub(crate) async fn start_danmu_monitor_inner(
             client,
             room_id,
             uid,
+            buvid,
             pipeline,
             on_reenter,
         })

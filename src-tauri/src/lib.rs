@@ -126,8 +126,9 @@ pub fn run() {
                     let runtime = state.runtime.lock().await;
                     runtime.config.current_uid.is_some()
                 };
+                let mut last_is_live = false;
                 if is_logged_in {
-                    live::sync_live_status_runtime(&state).await;
+                    last_is_live = live::sync_live_status_runtime(&state).await.is_live;
                     if let Err(err) = live::sync_live_room_profile_runtime(&state, false).await {
                         log::warn!("[startup][profile] sync failed: {err}");
                     }
@@ -137,29 +138,49 @@ pub fn run() {
                 }
 
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                let mut ticker = tokio::time::interval(Duration::from_secs(10));
+                let mut ticker = tokio::time::interval(Duration::from_secs(15));
                 let mut tick_count: u64 = 0;
                 loop {
                     ticker.tick().await;
                     tick_count = tick_count.wrapping_add(1);
-                    let is_logged_in = {
+                    let (is_logged_in, session_is_live) = {
                         let runtime = state.runtime.lock().await;
-                        runtime.config.current_uid.is_some()
+                        (
+                            runtime.config.current_uid.is_some(),
+                            runtime.session.is_live,
+                        )
                     };
-                    if is_logged_in {
+                    if !is_logged_in {
+                        last_is_live = false;
+                        continue;
+                    }
+
+                    let effective_is_live = last_is_live || session_is_live;
+                    let should_sync_status = effective_is_live || tick_count.is_multiple_of(4);
+                    let should_sync_profile = tick_count.is_multiple_of(12);
+                    let mut did_sync = false;
+
+                    if should_sync_status {
                         let session = live::sync_live_status_runtime(&state).await;
-                        if tick_count % 2 == 0 {
-                            if let Err(err) =
-                                live::sync_live_room_profile_runtime(&state, false).await
-                            {
-                                log::warn!("[background][profile] sync failed: {err}");
-                            }
-                        }
-                        if session.is_live {
+                        last_is_live = session.is_live;
+                        did_sync = true;
+                        if session.is_live && tick_count.is_multiple_of(2) {
                             if let Err(err) = live::get_live_online_rank_runtime(&state).await {
                                 log::warn!("[background][online_rank] sync failed: {err}");
                             }
                         }
+                    }
+
+                    if should_sync_profile {
+                        if let Err(err) =
+                            live::sync_live_room_profile_runtime(&state, false).await
+                        {
+                            log::warn!("[background][profile] sync failed: {err}");
+                        }
+                        did_sync = true;
+                    }
+
+                    if did_sync {
                         state_event::emit_runtime_snapshot(&host, &state, "background.poll").await;
                         tray::refresh_tray_menu(&app_handle_bg);
                     }

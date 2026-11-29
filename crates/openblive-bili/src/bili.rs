@@ -6,12 +6,15 @@ use serde_json::json;
 use sha2::Sha256;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{OnceLock, RwLock};
 
 type HmacSha256 = Hmac<Sha256>;
 
 const BILI_TICKET_RETRY_COOLDOWN_SECS: i64 = 300;
+const WBI_KEY_CACHE_TTL_SECS: i64 = 6 * 60 * 60;
 static LAST_TICKET_FAIL_AT: AtomicI64 = AtomicI64::new(0);
 static TICKET_FETCH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static WBI_KEY_CACHE: OnceLock<RwLock<Option<(String, i64)>>> = OnceLock::new();
 
 struct TicketInFlightGuard;
 
@@ -226,14 +229,22 @@ fn mixin_key(orig: &str) -> String {
     table
         .iter()
         .filter_map(|&index| chars.get(index))
-        .collect::<String>()[..32]
-        .to_string()
+        .take(32)
+        .collect::<String>()
 }
 
-pub async fn wbi_signed(
-    client: &BiliClient,
-    mut params: BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>> {
+async fn get_or_fetch_wbi_mixin_key(client: &BiliClient) -> Result<String> {
+    let cache = WBI_KEY_CACHE.get_or_init(|| RwLock::new(None));
+    let now = jiff::Timestamp::now().as_second();
+    if let Ok(guard) = cache.read() {
+        if let Some((cached_key, fetched_at)) = guard.as_ref() {
+            if !cached_key.is_empty() && now.saturating_sub(*fetched_at) < WBI_KEY_CACHE_TTL_SECS
+            {
+                return Ok(cached_key.clone());
+            }
+        }
+    }
+
     let nav = client
         .get_json(&endpoints::api("/x/web-interface/nav"), &[])
         .await?;
@@ -259,6 +270,21 @@ pub async fn wbi_signed(
         .next()
         .unwrap_or("");
     let mix = mixin_key(&format!("{img_key}{sub_key}"));
+    if mix.is_empty() {
+        return Err(anyhow!("empty wbi mixin key"));
+    }
+
+    if let Ok(mut guard) = cache.write() {
+        *guard = Some((mix.clone(), now));
+    }
+    Ok(mix)
+}
+
+pub async fn wbi_signed(
+    client: &BiliClient,
+    mut params: BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
+    let mix = get_or_fetch_wbi_mixin_key(client).await?;
     params.insert("wts".into(), jiff::Timestamp::now().as_second().to_string());
 
     let mut clean = BTreeMap::new();
@@ -317,8 +343,16 @@ pub async fn get_danmu_info(client: &BiliClient, room_id: &str) -> Result<serde_
 
 #[cfg(test)]
 mod tests {
-    use super::{generate_app_buvid, livehime_sign, ticket_hmac_sha256};
+    use super::{generate_app_buvid, livehime_sign, mixin_key, ticket_hmac_sha256};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn test_mixin_key_length_and_short_input_safety() {
+        let full = "7cd084941338484aae1ad9425b84077c4932caff0ff746eab6f01bf08b70ac45";
+        assert_eq!(mixin_key(full).len(), 32);
+        assert!(mixin_key("short").len() <= 5);
+        assert_eq!(mixin_key(""), "");
+    }
 
     #[test]
     fn test_ticket_hmac_sha256() {

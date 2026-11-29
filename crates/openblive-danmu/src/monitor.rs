@@ -61,8 +61,32 @@ pub struct DanmuMonitorParams {
     pub client: BiliClient,
     pub room_id: String,
     pub uid: u64,
+    pub buvid: String,
     pub pipeline: Arc<DanmuPipelineContext>,
     pub on_reenter: Arc<dyn Fn(u64, &str, u64) + Send + Sync>,
+}
+
+fn build_danmu_auth_payload(
+    uid: u64,
+    room_id: u64,
+    token: &str,
+    buvid: &str,
+) -> serde_json::Value {
+    let mut payload = json!({
+        "uid": uid as i64,
+        "roomid": room_id,
+        "protover": 3,
+        "platform": "web",
+        "type": 2,
+        "key": token
+    });
+    let trimmed_buvid = buvid.trim();
+    if !trimmed_buvid.is_empty() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("buvid".to_string(), json!(trimmed_buvid));
+        }
+    }
+    payload
 }
 
 pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
@@ -70,6 +94,7 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
         client,
         room_id,
         uid,
+        buvid,
         pipeline,
         on_reenter,
     } = params;
@@ -103,14 +128,18 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
         match tokio_tungstenite::connect_async(ws_url).await {
             Ok((ws, _)) => {
                 let (mut write, mut read) = ws.split();
-                let auth = json!({
-                    "uid": uid as i64,
-                    "roomid": room_id.parse::<u64>().unwrap_or(0),
-                    "protover": 3,
-                    "platform": "web",
-                    "type": 2,
-                    "key": token
-                })
+                let effective_buvid = openblive_bili::client::parse_cookie_value(
+                    &client.cookie_header_for(&endpoints::api_origin()),
+                    "buvid3",
+                )
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| buvid.clone());
+                let auth = build_danmu_auth_payload(
+                    uid,
+                    room_id.parse::<u64>().unwrap_or(0),
+                    &token,
+                    &effective_buvid,
+                )
                 .to_string();
                 let mut auth_packet = vec![];
                 auth_packet.extend_from_slice(&((16 + auth.len()) as u32).to_be_bytes());
@@ -221,5 +250,22 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
                 tokio::time::sleep(delay).await;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_danmu_auth_payload;
+
+    #[test]
+    fn build_danmu_auth_payload_includes_buvid_only_when_non_empty() {
+        let with_buvid = build_danmu_auth_payload(12345, 67890, "tok", "B3-TEST-123");
+        assert_eq!(with_buvid["uid"], 12345);
+        assert_eq!(with_buvid["roomid"], 67890);
+        assert_eq!(with_buvid["protover"], 3);
+        assert_eq!(with_buvid["buvid"], "B3-TEST-123");
+
+        let without_buvid = build_danmu_auth_payload(12345, 67890, "tok", "   ");
+        assert!(without_buvid.get("buvid").is_none());
     }
 }

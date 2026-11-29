@@ -469,16 +469,40 @@ pub async fn sync_live_room_profile_runtime(state: &AppState, accept_remote: boo
                     vec![parent.clone(), child.clone()]
                 };
                 runtime.session.current_tags = tags.clone();
-                apply_room_status_to_session(&mut runtime.session, &data);
+                let remote_live_status = data["live_status"].as_i64().unwrap_or(0);
+                let remote_is_live =
+                    openblive_core::live_status::is_live_or_round_status(remote_live_status);
+                let now = jiff::Timestamp::now().as_second();
+                if should_ignore_stale_remote_live_status(
+                    runtime.local_live_transition_uid.as_deref(),
+                    runtime.local_live_transition_is_live,
+                    runtime.local_live_transition_at,
+                    &uid,
+                    remote_is_live,
+                    now,
+                ) {
+                    log::info!(
+                        "[live][profile] ignoring stale remote live_status={} within grace window (expected is_live={:?})",
+                        remote_live_status,
+                        runtime.local_live_transition_is_live
+                    );
+                } else {
+                    if runtime.local_live_transition_uid.as_deref() == Some(&uid) {
+                        runtime.local_live_transition_uid = None;
+                        runtime.local_live_transition_is_live = None;
+                        runtime.local_live_transition_at = 0;
+                    }
+                    apply_room_status_to_session(&mut runtime.session, &data);
+                    if !runtime.session.is_live {
+                        if let Some(current) = runtime.config.users.get_mut(&uid) {
+                            current.live_key = None;
+                            current.sub_session_key = None;
+                        }
+                    }
+                }
                 apply_room_area_to_session(&mut runtime.session, &data);
                 if !room_id.is_empty() {
                     runtime.session.room_id = room_id;
-                }
-                if !runtime.session.is_live {
-                    if let Some(current) = runtime.config.users.get_mut(&uid) {
-                        current.live_key = None;
-                        current.sub_session_key = None;
-                    }
                 }
             }
             save_config(&state.config_path, &runtime.config, &state.master_key);

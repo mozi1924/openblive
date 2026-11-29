@@ -97,6 +97,27 @@ async fn reconcile_accounts_live_status_batch(state: &AppState) -> serde_json::V
 
         if current_uid.as_deref() == Some(uid.as_str()) {
             let status = normalize_live_status(item["live_status"].as_i64().unwrap_or(0));
+            let remote_is_live = is_live_or_round_status(status);
+            let now = jiff::Timestamp::now().as_second();
+            if crate::live::profile_sync::should_ignore_stale_remote_live_status(
+                runtime.local_live_transition_uid.as_deref(),
+                runtime.local_live_transition_is_live,
+                runtime.local_live_transition_at,
+                &uid,
+                remote_is_live,
+                now,
+            ) {
+                if user_changed {
+                    updated += 1;
+                    changed = true;
+                }
+                continue;
+            }
+            if runtime.local_live_transition_uid.as_deref() == Some(uid.as_str()) {
+                runtime.local_live_transition_uid = None;
+                runtime.local_live_transition_is_live = None;
+                runtime.local_live_transition_at = 0;
+            }
             if runtime.session.live_status != Some(status) {
                 runtime.session.live_status = Some(status);
                 user_changed = true;
@@ -169,6 +190,7 @@ fn build_correspond_path(timestamp: i64) -> Result<String, String> {
 }
 
 async fn refresh_cookie_with_official_flow(
+    state: &AppState,
     user: &mut UserRecord,
     client: &BiliClient,
     timestamp: i64,
@@ -279,6 +301,20 @@ async fn refresh_cookie_with_official_flow(
         cookie_diagnostics(&user.cookie)
     );
 
+    {
+        let mut runtime = state.runtime.lock().await;
+        if let Some(stored) = runtime.config.users.get_mut(&user.uid) {
+            stored.refresh_token = user.refresh_token.clone();
+            stored.cookie = user.cookie.clone();
+            stored.csrf = user.csrf.clone();
+        }
+        if runtime.config.current_uid.as_deref() == Some(user.uid.as_str()) {
+            runtime.session.csrf = user.csrf.clone();
+            state.client.apply_cookie_header(&user.cookie);
+        }
+        save_config(&state.config_path, &runtime.config, &state.master_key);
+    }
+
     let confirm_csrf = parse_cookie_value(&user.cookie, "bili_jct")
         .or_else(|| {
             if user.csrf.trim().is_empty() {
@@ -292,25 +328,37 @@ async fn refresh_cookie_with_official_flow(
     confirm_form.insert("csrf".to_string(), confirm_csrf);
     confirm_form.insert("refresh_token".to_string(), old_refresh_token);
 
-    let confirm_value = client
+    match client
         .post_form(
             &endpoints::passport("/x/passport-login/web/confirm/refresh"),
             &confirm_form,
         )
         .await
-        .map_err(|error| error.to_string())?;
-    log::info!(
-        "[auth][refresh] uid={} confirm/refresh response code={}, message={}",
-        user.uid,
-        confirm_value["code"].as_i64().unwrap_or(-1),
-        error_message(&confirm_value, "")
-    );
-    if confirm_value["code"].as_i64().unwrap_or(-1) != 0 {
-        let code = confirm_value["code"].as_i64().unwrap_or(-1);
-        return Err(format!(
-            "i18n.account.error.cookie_refresh_confirm_failed({code}): {}",
-            error_message(&confirm_value, "unknown error")
-        ));
+    {
+        Ok(confirm_value) => {
+            let confirm_code = confirm_value["code"].as_i64().unwrap_or(-1);
+            log::info!(
+                "[auth][refresh] uid={} confirm/refresh response code={}, message={}",
+                user.uid,
+                confirm_code,
+                error_message(&confirm_value, "")
+            );
+            if confirm_code != 0 {
+                log::warn!(
+                    "[auth][refresh] uid={} confirm/refresh returned non-zero code={} (new credentials already persisted): {}",
+                    user.uid,
+                    confirm_code,
+                    error_message(&confirm_value, "unknown error")
+                );
+            }
+        }
+        Err(error) => {
+            log::warn!(
+                "[auth][refresh] uid={} confirm/refresh request failed (new credentials already persisted): {}",
+                user.uid,
+                error
+            );
+        }
     }
 
     log::info!(
@@ -473,7 +521,9 @@ pub(super) async fn refresh_cookie_for_uid(
         let timestamp = info["data"]["timestamp"]
             .as_i64()
             .unwrap_or_else(current_timestamp_millis);
-        if let Err(error) = refresh_cookie_with_official_flow(&mut user, &client, timestamp).await {
+        if let Err(error) =
+            refresh_cookie_with_official_flow(state, &mut user, &client, timestamp).await
+        {
             let fail_count = bump_user_auth_fail_count(uid, state).await;
             clear_user_login_invalid_flag(uid, state).await;
             log::info!(

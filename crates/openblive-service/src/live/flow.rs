@@ -1077,10 +1077,13 @@ pub(crate) async fn stop_live_inner(
             "obs_ws" => obs_ws_stop_stream(&obs_ws_url, &obs_ws_password).await,
             "command" => {
                 if stop_command_template.trim().is_empty() {
-                    return Err("i18n.live.error.command_stop_template_missing".to_string());
+                    Err("i18n.live.error.command_stop_template_missing".to_string())
+                } else {
+                    match apply_command_template(&stop_command_template, &empty_context) {
+                        Ok(command) => spawn_shell_command(&command).await,
+                        Err(err) => Err(err),
+                    }
                 }
-                let command = apply_command_template(&stop_command_template, &empty_context)?;
-                spawn_shell_command(&command).await
             }
             _ => Ok(()),
         };

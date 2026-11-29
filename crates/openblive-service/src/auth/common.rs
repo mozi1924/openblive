@@ -79,13 +79,17 @@ pub(crate) async fn enrich_device_identity_for_uid(
     uid: &str,
     cookie: &mut String,
 ) -> bool {
-    if !openblive_bili::bili::ensure_device_identity(&state.client, cookie).await {
+    let isolated_client = openblive_bili::client::BiliClient::with_cookie(cookie);
+    if !openblive_bili::bili::ensure_device_identity(&isolated_client, cookie).await {
         return false;
     }
     let mut runtime = state.runtime.lock().await;
     if let Some(user) = runtime.config.users.get_mut(uid) {
         user.cookie = cookie.clone();
         openblive_core::config::save_config(&state.config_path, &runtime.config, &state.master_key);
+    }
+    if runtime.config.current_uid.as_deref() == Some(uid) {
+        state.client.apply_cookie_header(cookie);
     }
     true
 }

@@ -207,10 +207,6 @@ pub fn enrich_device_cookies(cookie_header: &str) -> String {
     if parse_cookie_value(&updated, "device_platform").is_none() {
         updated = upsert_cookie_value(&updated, "device_platform", DEFAULT_DEVICE_PLATFORM);
     }
-    let buvid = endpoints::app_buvid();
-    if !buvid.is_empty() && parse_cookie_value(&updated, "buvid3").is_none() {
-        updated = upsert_cookie_value(&updated, "buvid3", &buvid);
-    }
     updated
 }
 
@@ -302,6 +298,7 @@ mod tests {
             parse_cookie_value(&enriched, "device_platform"),
             Some("Windows Version: 10.0 x86_64".to_string())
         );
+        assert_eq!(parse_cookie_value(&enriched, "buvid3"), None);
     }
 }
 
