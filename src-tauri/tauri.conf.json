@@ -4,7 +4,7 @@
   "version": "0.3.0",
   "identifier": "com.openblive.studio",
   "build": {
-    "beforeDevCommand": "pnpm ensure:overlay && node scripts/tauri-dev-server.mjs",
+    "beforeDevCommand": "pnpm ensure:overlay && pnpm --filter @openblive/studio dev:tauri",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build:desktop",
     "frontendDist": "../dist"

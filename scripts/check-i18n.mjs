@@ -4,8 +4,8 @@ import ts from "typescript";
 
 const ROOT = process.cwd();
 
-const UI_FILE = "src/utils/i18n/ui.ts";
-const BACKEND_FILE = "src/utils/i18n/backend.ts";
+const UI_FILE = "packages/studio/src/utils/i18n/ui.ts";
+const BACKEND_FILE = "packages/studio/src/utils/i18n/backend.ts";
 const OVERLAY_LANG_FILES = {
   zh: "packages/overlay-compat/src/lang/zh.ts",
   en: "packages/overlay-compat/src/lang/en.ts",
@@ -174,10 +174,10 @@ function scanTsUsages() {
   const backendPrefixes = new Set();
 
   const files = walkFiles(
-    "src",
+    "packages/studio/src",
     (rel) =>
       (rel.endsWith(".ts") || rel.endsWith(".tsx")) &&
-      !rel.startsWith("src/utils/i18n/") &&
+      !rel.startsWith("packages/studio/src/utils/i18n/") &&
       !rel.includes(".test."),
   );
 

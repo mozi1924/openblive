@@ -4,9 +4,9 @@
   "version": "0.3.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm --filter @openblive/studio dev",
     "ensure:overlay": "node scripts/ensure-overlay.mjs",
-    "build": "node --no-deprecation ./node_modules/typescript/bin/tsc && node --no-deprecation ./node_modules/vite/bin/vite.js build",
+    "build": "pnpm --filter @openblive/studio build",
     "build:overlay": "pnpm --filter @openblive/overlay-compat build",
     "test:overlay": "pnpm --filter @openblive/overlay-compat test:run",
     "typecheck:overlay": "pnpm --filter @openblive/overlay-compat typecheck",
@@ -15,36 +15,13 @@
     "build:backend": "cargo build --manifest-path src-tauri/Cargo.toml --release",
     "package:desktop": "pnpm tauri build",
     "verify:release": "pnpm build:desktop && pnpm build:backend && pnpm package:desktop",
-    "preview": "vite preview",
-    "test": "vitest",
-    "test:run": "vitest run",
+    "preview": "pnpm --filter @openblive/studio preview",
+    "test": "pnpm --filter @openblive/studio test",
+    "test:run": "pnpm --filter @openblive/studio test:run",
     "tauri": "tauri"
   },
-  "dependencies": {
-    "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
-    "@tauri-apps/plugin-opener": "^2.7.3",
-    "@tauri-apps/plugin-updater": "^2.14.1",
-    "crypto-js": "^4.2.0",
-    "lucide-react": "^1.16.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "recharts": "^3.8.1"
-  },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.0",
     "@tauri-apps/cli": "^2.13.0",
-    "@testing-library/react": "^16.3.2",
-    "@types/crypto-js": "^4.2.2",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^4.6.0",
-    "autoprefixer": "^10.5.0",
-    "jsdom": "^29.1.1",
-    "postcss": "^8.5.14",
-    "tailwindcss": "^4.3.0",
-    "typescript": "~5.8.3",
-    "vite": "^7.0.4",
-    "vitest": "^4.1.6"
+    "typescript": "~5.8.3"
   }
 }
