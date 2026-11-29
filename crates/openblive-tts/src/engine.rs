@@ -1,12 +1,21 @@
 use anyhow::{anyhow, Result};
-use edge_tts_rust::{EdgeTtsClient, SpeakOptions, SynthesisEvent, DEFAULT_OUTPUT_FORMAT_MP3};
+use edge_tts_rust::{EdgeTtsClient, SpeakOptions, SynthesisEvent, DEFAULT_OUTPUT_FORMAT_OPUS};
 use futures_util::StreamExt;
-use rodio::{Decoder, Source};
 use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::num::NonZero;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::registry::CodecRegistry;
+use symphonia::core::common::Tier;
+use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
+use symphonia::core::io::{MediaSource, MediaSourceStream};
+use symphonia::core::meta::MetadataOptions;
+use symphonia_opus::OpusDecoder;
 use tokio::sync::oneshot;
 
 use super::player::{play_pcm_stream, PcmStreamSource};
@@ -26,7 +35,7 @@ fn get_client_cache() -> &'static Arc<Mutex<CachedClient>> {
 fn build_client() -> Result<EdgeTtsClient> {
     let has_runtime = tokio::runtime::Handle::try_current().is_ok();
     EdgeTtsClient::builder()
-        .default_output_format(DEFAULT_OUTPUT_FORMAT_MP3)
+        .default_output_format(DEFAULT_OUTPUT_FORMAT_OPUS)
         .ws_pool_size(WS_POOL_SIZE)
         .ws_idle_ttl(WS_IDLE_TTL)
         .ws_warmup(has_runtime)
@@ -85,7 +94,7 @@ pub(crate) fn build_speak_options(task: &TtsSpeechTask) -> SpeakOptions {
         voice: voice_name,
         rate,
         pitch,
-        output_format: DEFAULT_OUTPUT_FORMAT_MP3.to_string(),
+        output_format: DEFAULT_OUTPUT_FORMAT_OPUS.to_string(),
         ..defaults
     }
 }
@@ -197,6 +206,67 @@ impl Seek for StreamingByteReader {
     }
 }
 
+impl MediaSource for StreamingByteReader {
+    fn is_seekable(&self) -> bool {
+        false
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        None
+    }
+}
+
+fn opus_codec_registry() -> &'static CodecRegistry {
+    static REGISTRY: OnceLock<CodecRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let mut codecs = CodecRegistry::new();
+        codecs.register_audio_decoder_at_tier::<OpusDecoder>(Tier::Fallback);
+        codecs
+    })
+}
+
+struct WebmOpusDecoder {
+    format: Box<dyn FormatReader>,
+    track_id: u32,
+    decoder: Box<dyn AudioDecoder>,
+}
+
+fn open_webm_opus_decoder(
+    reader: StreamingByteReader,
+) -> std::result::Result<WebmOpusDecoder, SymphoniaError> {
+    let mss = MediaSourceStream::new(Box::new(reader), Default::default());
+    let mut hint = Hint::new();
+    hint.with_extension("webm").mime_type("audio/webm");
+
+    let format = symphonia::default::get_probe().probe(
+        &hint,
+        mss,
+        FormatOptions::default(),
+        MetadataOptions::default(),
+    )?;
+
+    let track = format
+        .default_track(TrackType::Audio)
+        .ok_or(SymphoniaError::Unsupported("no audio track in WebM stream"))?;
+    let track_id = track.id;
+    let codec_params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or(SymphoniaError::Unsupported(
+            "WebM track missing audio codec parameters",
+        ))?
+        .clone();
+
+    let decoder = opus_codec_registry()
+        .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())?;
+    Ok(WebmOpusDecoder {
+        format,
+        track_id,
+        decoder,
+    })
+}
+
 fn decode_and_stream_pcm(
     reader: StreamingByteReader,
     epoch: u64,
@@ -209,77 +279,136 @@ fn decode_and_stream_pcm(
         return Ok(());
     }
 
-    let mut decoder = match Decoder::builder()
-        .with_data(reader)
-        .with_hint("mp3")
-        .with_mime_type("audio/mpeg")
-        .with_seekable(false)
-        .build()
-    {
-        Ok(dec) => dec,
+    let WebmOpusDecoder {
+        mut format,
+        track_id,
+        mut decoder,
+    } = match open_webm_opus_decoder(reader) {
+        Ok(parts) => parts,
         Err(err) => {
             if epoch != play_epoch.load(Ordering::SeqCst) {
                 return Ok(());
             }
-            return Err(anyhow!("Failed to create streaming MP3 decoder: {err}"));
+            return Err(anyhow!("Failed to initialize streaming WebM/Opus decoder: {err}"));
         }
     };
 
-    let channels = decoder.channels();
-    let sample_rate = decoder.sample_rate();
-    let ch = channels.get() as usize;
+    let mut playback_started_tx = Some(playback_started_tx);
+    let mut channels: Option<NonZero<u16>> = None;
+    let mut sample_rate: Option<NonZero<u32>> = None;
+    let mut prebuffer: Vec<f32> = Vec::new();
+    let mut prebuffer_target = 0usize;
+    let mut chunk_samples = 0usize;
+    let mut pcm_tx: Option<std::sync::mpsc::SyncSender<Vec<f32>>> = None;
+    let mut stream_buf: Vec<f32> = Vec::new();
+    let mut packet_samples: Vec<f32> = Vec::new();
 
-    // Pre-buffer ~100ms of frame-aligned PCM before starting playback to absorb
-    // initial WebSocket jitter without starving the real-time audio thread.
-    let prebuffer_samples = ((sample_rate.get() as usize) / 10).max(1) * ch;
-    let mut initial = Vec::with_capacity(prebuffer_samples);
-    while initial.len() < prebuffer_samples {
+    loop {
         if epoch != play_epoch.load(Ordering::SeqCst) {
             return Ok(());
         }
-        match decoder.next() {
-            Some(sample) => initial.push(sample),
-            None => break,
-        }
-    }
 
-    if initial.is_empty() {
-        if epoch != play_epoch.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        return Err(anyhow!("TTS returned no audio"));
-    }
-
-    let (pcm_tx, pcm_rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(64);
-    let (source, done_rx) = PcmStreamSource::new(
-        channels,
-        sample_rate,
-        initial,
-        pcm_rx,
-        epoch,
-        play_epoch,
-    );
-
-    play_pcm_stream(source, epoch, play_epoch, &device_name, volume)?;
-    let _ = playback_started_tx.send(done_rx);
-
-    let chunk_samples = 2048 * ch;
-    let mut buf = Vec::with_capacity(chunk_samples);
-    for sample in decoder {
-        if epoch != play_epoch.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        buf.push(sample);
-        if buf.len() >= chunk_samples {
-            let chunk = std::mem::replace(&mut buf, Vec::with_capacity(chunk_samples));
-            if pcm_tx.send(chunk).is_err() {
+        let packet = match format.next_packet() {
+            Ok(Some(packet)) => packet,
+            Ok(None) => break,
+            Err(SymphoniaError::IoError(err))
+                if err.kind() == io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(SymphoniaError::IoError(_)) if epoch != play_epoch.load(Ordering::SeqCst) => {
                 return Ok(());
+            }
+            Err(err) => return Err(anyhow!("WebM demux error: {err}")),
+        };
+
+        if packet.track_id != track_id {
+            continue;
+        }
+
+        let audio_buf = match decoder.decode(&packet) {
+            Ok(buf) => buf,
+            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(err) => return Err(anyhow!("Opus decode error: {err}")),
+        };
+
+        if audio_buf.is_empty() {
+            continue;
+        }
+
+        let ch_count = u16::try_from(audio_buf.spec().channels().count())
+            .ok()
+            .and_then(NonZero::new)
+            .ok_or_else(|| anyhow!("Opus stream reported 0 channels"))?;
+        let rate = NonZero::new(audio_buf.spec().rate())
+            .ok_or_else(|| anyhow!("Opus stream reported 0 Hz sample rate"))?;
+
+        if channels.is_none() {
+            channels = Some(ch_count);
+            sample_rate = Some(rate);
+            let ch = ch_count.get() as usize;
+            // Pre-buffer ~100ms of frame-aligned PCM before starting playback to
+            // absorb initial WebSocket jitter without starving the audio thread.
+            prebuffer_target = ((rate.get() as usize) / 10).max(1) * ch;
+            chunk_samples = 2048 * ch;
+            prebuffer.reserve(prebuffer_target);
+        }
+
+        audio_buf.copy_to_vec_interleaved(&mut packet_samples);
+
+        if let Some(ref tx) = pcm_tx {
+            stream_buf.extend_from_slice(&packet_samples);
+            if stream_buf.len() >= chunk_samples {
+                let chunk = std::mem::replace(&mut stream_buf, Vec::with_capacity(chunk_samples));
+                if tx.send(chunk).is_err() {
+                    return Ok(());
+                }
+            }
+        } else {
+            prebuffer.extend_from_slice(&packet_samples);
+            if prebuffer.len() >= prebuffer_target {
+                let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(64);
+                let initial = std::mem::take(&mut prebuffer);
+                let (source, done_rx) = PcmStreamSource::new(
+                    ch_count,
+                    rate,
+                    initial,
+                    rx,
+                    epoch,
+                    play_epoch,
+                );
+                play_pcm_stream(source, epoch, play_epoch, &device_name, volume)?;
+                if let Some(started_tx) = playback_started_tx.take() {
+                    let _ = started_tx.send(done_rx);
+                }
+                pcm_tx = Some(tx);
             }
         }
     }
 
-    if !buf.is_empty() && epoch == play_epoch.load(Ordering::SeqCst) {
-        let _ = pcm_tx.send(buf);
+    if epoch != play_epoch.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+
+    if let Some(tx) = pcm_tx {
+        if !stream_buf.is_empty() {
+            let _ = tx.send(stream_buf);
+        }
+        drop(tx);
+    } else {
+        if prebuffer.is_empty() {
+            return Err(anyhow!("TTS returned no audio"));
+        }
+        let ch_count = channels.ok_or_else(|| anyhow!("TTS missing channel count"))?;
+        let rate = sample_rate.ok_or_else(|| anyhow!("TTS missing sample rate"))?;
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(1);
+        drop(tx);
+        let (source, done_rx) =
+            PcmStreamSource::new(ch_count, rate, prebuffer, rx, epoch, play_epoch);
+        play_pcm_stream(source, epoch, play_epoch, &device_name, volume)?;
+        if let Some(started_tx) = playback_started_tx.take() {
+            let _ = started_tx.send(done_rx);
+        }
     }
 
     Ok(())
@@ -395,7 +524,7 @@ mod tests {
     use crate::types::TtsPriority;
 
     #[test]
-    fn build_speak_options_requests_mp3_format() {
+    fn build_speak_options_requests_opus_format() {
         let task = TtsSpeechTask {
             text: "测试".to_string(),
             voice: String::new(),
@@ -410,7 +539,7 @@ mod tests {
         };
 
         let options = build_speak_options(&task);
-        assert_eq!(options.output_format, DEFAULT_OUTPUT_FORMAT_MP3);
+        assert_eq!(options.output_format, DEFAULT_OUTPUT_FORMAT_OPUS);
         assert_eq!(
             options.voice,
             openblive_core::constants::DEFAULT_TTS_VOICE
@@ -477,7 +606,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "hits live Microsoft Edge TTS endpoint over network"]
-    async fn live_edge_tts_streams_decodable_mp3() {
+    async fn live_edge_tts_streams_decodable_webm_opus() {
         let client = get_or_create_client().expect("EdgeTtsClient should initialize");
         let task = TtsSpeechTask {
             text: "这是一条直播信息流朗读测试消息。".to_string(),
@@ -512,21 +641,54 @@ mod tests {
             total_bytes
         });
 
-        let sample_count = tokio::task::spawn_blocking(move || {
-            let decoder = Decoder::builder()
-                .with_data(reader)
-                .with_hint("mp3")
-                .with_mime_type("audio/mpeg")
-                .with_seekable(false)
-                .build()
-                .expect("streaming MP3 decoder should initialize");
-            decoder.count()
+        let (sample_count, channels, sample_rate) = tokio::task::spawn_blocking(move || {
+            let WebmOpusDecoder {
+                mut format,
+                track_id,
+                mut decoder,
+            } = open_webm_opus_decoder(reader).expect("streaming WebM/Opus decoder should open");
+
+            let mut samples = 0usize;
+            let mut ch = 0usize;
+            let mut rate = 0u32;
+            let mut buf: Vec<f32> = Vec::new();
+            loop {
+                let packet = match format.next_packet() {
+                    Ok(Some(packet)) => packet,
+                    Ok(None) => break,
+                    Err(SymphoniaError::IoError(err))
+                        if err.kind() == io::ErrorKind::UnexpectedEof =>
+                    {
+                        break;
+                    }
+                    Err(err) => panic!("WebM demux failed: {err}"),
+                };
+                if packet.track_id != track_id {
+                    continue;
+                }
+                let audio_buf = match decoder.decode(&packet) {
+                    Ok(b) => b,
+                    Err(SymphoniaError::DecodeError(_)) => continue,
+                    Err(err) => panic!("Opus decode failed: {err}"),
+                };
+                if !audio_buf.is_empty() {
+                    ch = audio_buf.spec().channels().count();
+                    rate = audio_buf.spec().rate();
+                    audio_buf.copy_to_vec_interleaved(&mut buf);
+                    samples += buf.len();
+                }
+            }
+            (samples, ch, rate)
         })
         .await
         .expect("decoder task should join");
 
         let total_bytes = feeder.await.expect("feeder task should join");
+        eprintln!(
+            "live WebM/Opus stream: total_bytes={total_bytes}, channels={channels}, sample_rate={sample_rate}, decoded_samples={sample_count}"
+        );
         assert!(total_bytes > 0, "streamed audio should not be empty");
         assert!(sample_count > 0, "decoded PCM should contain samples");
+        assert!(channels > 0 && sample_rate > 0);
     }
 }

@@ -13,4 +13,6 @@ futures-util.workspace = true
 log.workspace = true
 rodio.workspace = true
 serde.workspace = true
+symphonia.workspace = true
+symphonia-opus.workspace = true
 tokio.workspace = true
