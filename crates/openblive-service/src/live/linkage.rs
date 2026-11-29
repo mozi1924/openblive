@@ -280,7 +280,7 @@ where
         }
     });
     write
-        .send(Message::Text(packet.to_string()))
+        .send(Message::Text(packet.to_string().into()))
         .await
         .map_err(|error| {
             format!("i18n.live.error.obs_ws_request_send_failed({request_type}): {error}")
@@ -398,7 +398,7 @@ where
         identify["d"]["authentication"] = json!(obs_compute_auth(password, salt, challenge));
     }
     write
-        .send(Message::Text(identify.to_string()))
+        .send(Message::Text(identify.to_string().into()))
         .await
         .map_err(|error| format!("i18n.live.error.obs_ws_identify_send_failed: {error}"))?;
 
@@ -412,12 +412,17 @@ where
     Ok(())
 }
 
+fn ensure_tls_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
 pub(crate) async fn obs_ws_start_stream(
     url: &str,
     password: &str,
     context: &CommandTemplateContext,
 ) -> Result<(), String> {
     let _obs_linkage_guard = obs_linkage_lock().lock().await;
+    ensure_tls_provider();
     let (ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .map_err(|error| format!("i18n.live.error.obs_ws_connect_failed: {error}"))?;
@@ -431,6 +436,7 @@ pub(crate) async fn obs_ws_start_stream(
 
 pub(crate) async fn obs_ws_stop_stream(url: &str, password: &str) -> Result<(), String> {
     let _obs_linkage_guard = obs_linkage_lock().lock().await;
+    ensure_tls_provider();
     let (ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .map_err(|error| format!("i18n.live.error.obs_ws_connect_failed: {error}"))?;
@@ -443,6 +449,7 @@ pub(crate) async fn obs_ws_stop_stream(url: &str, password: &str) -> Result<(), 
 
 pub async fn obs_ws_probe(url: &str, password: &str) -> Result<(), String> {
     let _obs_linkage_guard = obs_linkage_lock().lock().await;
+    ensure_tls_provider();
     let (ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .map_err(|error| format!("i18n.live.error.obs_ws_connect_failed: {error}"))?;

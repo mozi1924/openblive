@@ -2,7 +2,7 @@ use crate::{decode_and_emit, DanmuPipelineContext};
 use futures_util::{SinkExt, StreamExt};
 use openblive_bili::{bili::get_danmu_info, client::BiliClient};
 use openblive_core::endpoints;
-use rand::Rng;
+use rand::RngExt;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,7 +53,7 @@ fn danmu_reconnect_delay(attempt: u32) -> Duration {
     let scale = 2u64.saturating_pow(exp);
     let base = DANMU_RECONNECT_BASE_MS.saturating_mul(scale);
     let capped = base.min(DANMU_RECONNECT_MAX_MS);
-    let jitter = rand::thread_rng().gen_range(0..=DANMU_RECONNECT_JITTER_MS);
+    let jitter = rand::rng().random_range(0..=DANMU_RECONNECT_JITTER_MS);
     Duration::from_millis(capped.saturating_add(jitter))
 }
 
@@ -99,6 +99,7 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
         let host = hosts[host_cursor % hosts.len()].clone();
         host_cursor = (host_cursor + 1) % hosts.len();
         let ws_url = endpoints::danmu_wss(&host.host, host.port);
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         match tokio_tungstenite::connect_async(ws_url).await {
             Ok((ws, _)) => {
                 let (mut write, mut read) = ws.split();
@@ -118,7 +119,7 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
                 auth_packet.extend_from_slice(&(7u32).to_be_bytes());
                 auth_packet.extend_from_slice(&(1u32).to_be_bytes());
                 auth_packet.extend_from_slice(auth.as_bytes());
-                if write.send(Message::Binary(auth_packet)).await.is_err() {
+                if write.send(Message::Binary(auth_packet.into())).await.is_err() {
                     let delay = danmu_reconnect_delay(attempt);
                     attempt = attempt.saturating_add(1);
                     tokio::time::sleep(delay).await;
@@ -133,7 +134,7 @@ pub async fn run_danmu_monitor_loop(params: DanmuMonitorParams) {
                         heartbeat_packet.extend_from_slice(&(1u16).to_be_bytes());
                         heartbeat_packet.extend_from_slice(&(2u32).to_be_bytes());
                         heartbeat_packet.extend_from_slice(&(1u32).to_be_bytes());
-                        if write.send(Message::Binary(heartbeat_packet)).await.is_err() {
+                        if write.send(Message::Binary(heartbeat_packet.into())).await.is_err() {
                             break;
                         }
                         tokio::time::sleep(Duration::from_secs(30)).await;

@@ -1,13 +1,13 @@
 use serde_json::{json, Value};
 
 pub fn now_hms() -> String {
-    chrono::Local::now().format("%H:%M:%S").to_string()
+    jiff::ZonedDateTime::now().strftime("%H:%M:%S").to_string()
 }
 
 pub fn next_msg_id() -> String {
     format!(
         "{:x}{:08x}",
-        chrono::Utc::now().timestamp_millis(),
+        jiff::Timestamp::now().as_millisecond(),
         rand::random::<u32>()
     )
 }

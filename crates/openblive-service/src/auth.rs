@@ -34,7 +34,7 @@ fn to_response_user_with_cover(config_path: &std::path::Path, user: &UserRecord)
 }
 
 pub async fn get_login_qrcode(state: &AppState) -> CmdResult {
-    let ts_ms = chrono::Utc::now().timestamp_millis();
+    let ts_ms = jiff::Timestamp::now().as_millisecond();
     let ts_sec = ts_ms / 1000;
     let go_url = format!(
         "https://live.bilibili.com/p/html/live-pc-blink/mini-login-v2/?livehime_create_ts={ts_ms}&livehime_ts={ts_sec}"

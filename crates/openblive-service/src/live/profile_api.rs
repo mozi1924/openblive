@@ -19,7 +19,7 @@ use openblive_core::models::{
 use openblive_core::response::wrap_ok;
 use crate::state::AppState;
 use base64::Engine;
-use rand::{distributions::Alphanumeric, Rng};
+use rand::{distr::Alphanumeric, RngExt};
 use reqwest::multipart::{Form, Part};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
@@ -115,7 +115,7 @@ fn build_live_cover_update_form(
 }
 
 fn random_visit_id(length: usize) -> String {
-    rand::thread_rng()
+    rand::rng()
         .sample_iter(&Alphanumeric)
         .take(length)
         .map(char::from)

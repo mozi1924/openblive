@@ -1,6 +1,6 @@
 use crate::client::{parse_cookie_value, upsert_cookie_value, BiliClient};
 use anyhow::{anyhow, Result};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use openblive_core::endpoints;
 use serde_json::json;
 use sha2::Sha256;
@@ -15,7 +15,7 @@ pub fn ticket_hmac_sha256(timestamp: i64) -> String {
 }
 
 pub async fn fetch_bili_ticket(client: &BiliClient, csrf: &str) -> Result<(String, i64)> {
-    let ts = chrono::Utc::now().timestamp();
+    let ts = jiff::Timestamp::now().as_second();
     let hexsign = ticket_hmac_sha256(ts);
     let mut form = BTreeMap::new();
     form.insert("key_id".to_string(), "ec02".to_string());
@@ -93,7 +93,7 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
     let ticket_expires = parse_cookie_value(cookie_header, "bili_ticket_expires")
         .and_then(|raw| raw.parse::<i64>().ok())
         .unwrap_or(0);
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let has_ticket = parse_cookie_value(cookie_header, "bili_ticket").is_some();
 
     if !has_ticket || ticket_expires <= now {
@@ -117,9 +117,9 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
 }
 
 pub fn generate_app_buvid() -> String {
-    use rand::RngCore;
+    use rand::Rng;
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let pid = std::process::id();
@@ -221,7 +221,7 @@ pub async fn wbi_signed(
         .next()
         .unwrap_or("");
     let mix = mixin_key(&format!("{img_key}{sub_key}"));
-    params.insert("wts".into(), chrono::Utc::now().timestamp().to_string());
+    params.insert("wts".into(), jiff::Timestamp::now().as_second().to_string());
 
     let mut clean = BTreeMap::new();
     for (key, value) in params {

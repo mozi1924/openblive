@@ -15,7 +15,7 @@ pub struct StudioStateEvent {
 }
 
 fn now_ts() -> i64 {
-    chrono::Utc::now().timestamp()
+    jiff::Timestamp::now().as_second()
 }
 
 pub fn emit_studio_state_event(host: &dyn RuntimeHost, kind: &str, source: &str, data: Value) {

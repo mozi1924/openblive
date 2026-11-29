@@ -164,7 +164,7 @@ pub async fn send_danmu(req: DanmuReq, state: &AppState) -> CmdResult {
     form.insert("roomid".into(), room_id);
     form.insert("csrf".into(), csrf.clone());
     form.insert("csrf_token".into(), csrf);
-    form.insert("rnd".into(), chrono::Utc::now().timestamp().to_string());
+    form.insert("rnd".into(), jiff::Timestamp::now().as_second().to_string());
 
     let value = state
         .client

@@ -11,8 +11,8 @@ use openblive_core::endpoints;
 use openblive_core::live_status::is_live_or_round_status;
 use openblive_core::models::UserRecord;
 use crate::state::{restore_session_from_current, AppState};
-use rand::rngs::OsRng;
-use rsa::{pkcs8::DecodePublicKey, Oaep, RsaPublicKey};
+use rand::rngs::SysRng;
+use rsa::{pkcs8::DecodePublicKey, Oaep, PublicKey};
 use serde_json::json;
 use sha2::Sha256;
 use std::collections::BTreeMap;
@@ -159,11 +159,11 @@ fn extract_refresh_csrf(html: &str) -> Option<String> {
 }
 
 fn build_correspond_path(timestamp: i64) -> Result<String, String> {
-    let public_key = RsaPublicKey::from_public_key_pem(COOKIE_REFRESH_PUBLIC_KEY)
+    let public_key = PublicKey::from_public_key_pem(COOKIE_REFRESH_PUBLIC_KEY)
         .map_err(|error| format!("i18n.account.error.load_refresh_pubkey_failed: {error}"))?;
     let payload = format!("refresh_{timestamp}");
     let encrypted = public_key
-        .encrypt(&mut OsRng, Oaep::new::<Sha256>(), payload.as_bytes())
+        .encrypt(&mut SysRng, Oaep::<Sha256>::new(), payload.as_bytes())
         .map_err(|error| format!("i18n.account.error.build_correspond_path_failed: {error}"))?;
     Ok(hex::encode(encrypted))
 }
@@ -348,7 +348,7 @@ async fn bump_user_auth_fail_count(uid: &str, state: &AppState) -> u32 {
     let Some(user) = runtime.config.users.get_mut(uid) else {
         return 0;
     };
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     if user.last_auth_fail_at > 0 && now - user.last_auth_fail_at < AUTH_FAIL_COOLDOWN_SECS {
         log::info!(
             "[auth][check] uid={} auth_fail_count keep={} (within cooldown {}s)",

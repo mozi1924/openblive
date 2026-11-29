@@ -166,9 +166,9 @@ pub fn decrypt_captcha(v_voucher: &str, content: &str) -> Result<serde_json::Val
 
 pub fn obfuscate_token(token: &str, mask_byte: Option<u8>, salt8: Option<[u8; 8]>) -> String {
     use base64::Engine;
-    use rand::RngCore;
+    use rand::Rng;
     let token_bytes = token.as_bytes();
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     
     let actual_salt8 = match salt8 {
         Some(s) => s,
@@ -220,15 +220,15 @@ pub fn gen_dm_track() -> String {
 }
 
 fn gen_wh(w: i32, h: i32) -> (i32, i32, i32) {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    let r: i32 = rng.gen_range(0..114);
+    use rand::RngExt;
+    let mut rng = rand::rng();
+    let r: i32 = rng.random_range(0..114);
     (2 * w + 2 * h + 3 * r, 4 * w - h + r, r)
 }
 
 fn gen_of(cx: i32, cy: i32) -> (i32, i32, i32) {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    let r: i32 = rng.gen_range(0..514);
+    use rand::RngExt;
+    let mut rng = rand::rng();
+    let r: i32 = rng.random_range(0..514);
     (3 * cx + 2 * cy + r, 4 * cx - 4 * cy + 2 * r, r)
 }

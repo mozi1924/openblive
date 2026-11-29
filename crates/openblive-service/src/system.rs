@@ -10,7 +10,8 @@ use openblive_core::host::RuntimeHost;
 use openblive_core::i18n::normalize_locale_setting;
 use openblive_core::models::{AppConfigReq, AppConfigsReq, QrRenderReq};
 use openblive_core::response::wrap_ok;
-use qrcode_generator::QrCodeEcc;
+use qrcode_generator::qr::{Encoder, ErrorCorrection};
+use qrcode_generator::Renderer;
 use serde_json::json;
 use std::sync::Arc;
 use tokio::time::Duration;
@@ -19,7 +20,7 @@ const OBS_KEEPALIVE_INTERVAL_SECS: u64 = 15;
 const APP_LOG_LIMIT: usize = 300;
 
 fn now_hms() -> String {
-    chrono::Local::now().format("%H:%M:%S").to_string()
+    jiff::ZonedDateTime::now().strftime("%H:%M:%S").to_string()
 }
 
 pub fn normalize_danmu_overlay_opacity(value: u8) -> u8 {
@@ -47,7 +48,11 @@ pub fn render_qr_data_url(
     }
 
     let size = width.unwrap_or(220).clamp(120, 1024) as usize;
-    let png = qrcode_generator::to_png_to_vec(normalized, QrCodeEcc::Medium, size)
+    let symbol = Encoder::new(ErrorCorrection::Medium)
+        .encode_text(normalized)
+        .map_err(|error| format!("i18n.system.error.qrcode_render_failed: {error}"))?;
+    let png = Renderer::new(&symbol, size)
+        .to_png_vec()
         .map_err(|error| format!("i18n.system.error.qrcode_render_failed: {error}"))?;
     Ok(format!(
         "data:image/png;base64,{}",
@@ -293,7 +298,7 @@ pub async fn ensure_obs_ws_keepalive_task(state: AppState) {
             }
             runtime.obs_ws_connected = false;
             runtime.obs_ws_last_error = "i18n.system.obs_ws_not_enabled".to_string();
-            runtime.obs_ws_last_checked_at = chrono::Utc::now().timestamp();
+            runtime.obs_ws_last_checked_at = jiff::Timestamp::now().as_second();
             false
         } else {
             runtime.obs_ws_keepalive_task.is_none()
@@ -320,14 +325,14 @@ pub async fn ensure_obs_ws_keepalive_task(state: AppState) {
                 let mut runtime = state_for_task.runtime.lock().await;
                 runtime.obs_ws_connected = false;
                 runtime.obs_ws_last_error = "i18n.system.obs_ws_not_enabled".to_string();
-                runtime.obs_ws_last_checked_at = chrono::Utc::now().timestamp();
+                runtime.obs_ws_last_checked_at = jiff::Timestamp::now().as_second();
                 runtime.obs_ws_keepalive_task = None;
                 break;
             }
 
             let result = obs_ws_probe(&url, &password).await;
             let mut runtime = state_for_task.runtime.lock().await;
-            runtime.obs_ws_last_checked_at = chrono::Utc::now().timestamp();
+            runtime.obs_ws_last_checked_at = jiff::Timestamp::now().as_second();
             match result {
                 Ok(()) => {
                     runtime.obs_ws_connected = true;

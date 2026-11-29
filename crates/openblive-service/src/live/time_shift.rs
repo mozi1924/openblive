@@ -22,7 +22,7 @@ pub async fn get_stream_time_shift(state: &AppState) -> CmdResult {
     };
 
     let (version, build, _) = resolve_live_client_version(state, false).await;
-    let ts = chrono::Utc::now().timestamp().to_string();
+    let ts = jiff::Timestamp::now().as_second().to_string();
     let mut base = BTreeMap::new();
     base.insert("csrf".into(), csrf.clone());
     base.insert("csrf_token".into(), csrf);
@@ -83,7 +83,7 @@ pub async fn set_stream_time_shift(req: SetStreamTimeShiftReq, state: &AppState)
     };
 
     let (version, build, _) = resolve_live_client_version(state, false).await;
-    let ts = chrono::Utc::now().timestamp().to_string();
+    let ts = jiff::Timestamp::now().as_second().to_string();
     let mut base = BTreeMap::new();
     base.insert("csrf".into(), csrf.clone());
     base.insert("csrf_token".into(), csrf);

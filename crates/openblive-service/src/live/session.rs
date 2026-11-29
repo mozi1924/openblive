@@ -3,7 +3,7 @@ use openblive_core::models::SessionState;
 use crate::state::RuntimeState;
 
 pub(crate) fn current_timestamp() -> i64 {
-    chrono::Utc::now().timestamp()
+    jiff::Timestamp::now().as_second()
 }
 
 fn normalize_session_token(value: Option<&str>) -> Option<String> {

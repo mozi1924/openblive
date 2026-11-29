@@ -1,7 +1,6 @@
 use super::common::{error_message, is_auth_invalid_code, mark_current_user_login_invalid};
 use super::session::resolve_current_auth_context;
 use crate::state::AppState;
-use chrono::{FixedOffset, TimeZone};
 use futures_util::future::join_all;
 use openblive_core::constants::CmdResult;
 use openblive_core::endpoints;
@@ -238,7 +237,7 @@ pub async fn get_live_dashboard_snapshot_inner(state: &AppState) -> CmdResult {
         sessions,
         latest_session,
         last_stop_live,
-        fetched_at: chrono::Utc::now().timestamp(),
+        fetched_at: jiff::Timestamp::now().as_second(),
     };
 
     Ok(wrap_ok(serde_json::to_value(snapshot).unwrap()))
@@ -439,12 +438,10 @@ fn map_stop_live_stats(value: &Value) -> LiveSessionStats {
 }
 
 fn format_cst(ts: i64) -> String {
-    let offset = FixedOffset::east_opt(8 * 3600).unwrap();
-    offset
-        .timestamp_opt(ts, 0)
-        .single()
-        .map(|value| value.format("%Y-%m-%d %H:%M:%S").to_string())
-        .unwrap_or_else(|| "1970-01-01 08:00:00".to_string())
+    let tz = jiff::tz::TimeZone::fixed(jiff::tz::Offset::constant(8));
+    jiff::Timestamp::from_second(ts)
+        .map(|value| value.to_zoned_datetime(tz).strftime("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_else(|_| "1970-01-01 08:00:00".to_string())
 }
 
 #[cfg(test)]

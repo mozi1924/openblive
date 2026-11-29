@@ -41,6 +41,7 @@ fn ensure_macos_main_window_titlebar_overlay(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let app_state = bootstrap_app_state();
 
     let mut builder = tauri::Builder::default()

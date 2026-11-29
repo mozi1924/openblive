@@ -1,5 +1,5 @@
 use super::{ParseContext, ParseResult};
-use rand::Rng;
+use rand::RngExt;
 use serde_json::{json, Value};
 
 pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResult> {
@@ -12,7 +12,7 @@ pub(super) fn parse(payload: &Value, ctx: &ParseContext<'_>) -> Option<ParseResu
         .unwrap_or(0)
         .min(30);
     let delay_secs = if range > 0 {
-        rand::thread_rng().gen_range(0..=range)
+        rand::rng().random_range(0..=range)
     } else {
         0
     };

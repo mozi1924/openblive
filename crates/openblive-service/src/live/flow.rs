@@ -19,7 +19,6 @@ use super::session::{
 use super::stream::{collect_stream_endpoints, select_primary_endpoint};
 use crate::state::AppState;
 use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
-use chrono::{FixedOffset, NaiveDateTime, TimeZone};
 use openblive_bili::bili::livehime_sign;
 use openblive_bili::client::RequestProfile;
 use openblive_core::config::save_config;
@@ -38,7 +37,7 @@ use std::sync::Arc;
 const SPEED_TEST_BUILD: &str = "7120300";
 
 async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
-    let local_ts = chrono::Utc::now().timestamp().to_string();
+    let local_ts = jiff::Timestamp::now().as_second().to_string();
     let value = match state
         .client
         .get_json_with_cookie(&endpoints::api("/x/report/click/now"), &[], cookie)
@@ -120,7 +119,7 @@ async fn build_signed_stop_live_form(
     csrf: &str,
 ) -> BTreeMap<String, String> {
     let (version, build, _) = resolve_live_client_version(state, false).await;
-    let ts = chrono::Utc::now().timestamp().to_string();
+    let ts = jiff::Timestamp::now().as_second().to_string();
     let mut base = BTreeMap::new();
     base.insert("room_id".into(), room_id.to_string());
     let mut form = livehime_sign(&base, true, &version, build, &live_platform(), &ts);
@@ -141,7 +140,7 @@ fn spawn_report_face_recognition(
     let state = state.clone();
     tokio::spawn(async move {
         let (version, build, _) = resolve_live_client_version(&state, false).await;
-        let ts = chrono::Utc::now().timestamp().to_string();
+        let ts = jiff::Timestamp::now().as_second().to_string();
         let mut params = BTreeMap::new();
         params.insert("area_v2_id".into(), area.to_string());
         params.insert("csrf".into(), csrf.clone());
@@ -235,7 +234,7 @@ fn spawn_report_live_data(
     let state = state.clone();
     tokio::spawn(async move {
         let (version, build, _) = resolve_live_client_version(&state, false).await;
-        let ts = chrono::Utc::now().timestamp().to_string();
+        let ts = jiff::Timestamp::now().as_second().to_string();
         let platform = live_platform();
         let mut query_base = BTreeMap::new();
         query_base.insert("csrf".into(), csrf.clone());
@@ -254,7 +253,7 @@ fn spawn_report_live_data(
         report_data.insert("cover".into(), cover_url);
         report_data.insert(
             "ctime".into(),
-            chrono::Local::now().format("%Y/%m/%d %H:%M:%S").to_string(),
+            jiff::ZonedDateTime::now().strftime("%Y/%m/%d %H:%M:%S").to_string(),
         );
         report_data.insert(
             "definition".into(),
@@ -691,7 +690,7 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
     runtime.session.is_live = true;
     runtime.session.live_status = Some(LIVE_STATUS_LIVE);
     if runtime.session.live_time.trim().is_empty() {
-        runtime.session.live_time = chrono::Utc::now().timestamp().to_string();
+        runtime.session.live_time = jiff::Timestamp::now().as_second().to_string();
     }
     apply_live_session_identity(&mut runtime.session, live_key, sub_session_key);
     let session_live_key = runtime.session.live_key.clone();
@@ -829,11 +828,9 @@ pub(crate) fn parse_live_time_ts(raw: &str) -> i64 {
             return ts;
         }
     }
-    if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S") {
-        if let Some(offset) = FixedOffset::east_opt(8 * 3600) {
-            if let Some(dt) = offset.from_local_datetime(&naive).single() {
-                return dt.timestamp();
-            }
+    if let Ok(dt) = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", trimmed) {
+        if let Ok(ts) = jiff::tz::Offset::constant(8).to_timestamp(dt) {
+            return ts.as_second();
         }
     }
     0
@@ -951,7 +948,7 @@ pub(crate) async fn record_live_ended_event(
             return;
         }
         let mut start_time = parse_live_time_ts(&session_live_time);
-        let mut end_time = chrono::Utc::now().timestamp();
+        let mut end_time = jiff::Timestamp::now().as_second();
         let mut inherited_stats = None;
         if let Some(prev) = existing.as_ref() {
             if prev.live_key == live_key
@@ -1110,7 +1107,7 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
                 })
                 .unwrap_or_default();
             let ended_start_time = parse_live_time_ts(&runtime.session.live_time);
-            let end_time = chrono::Utc::now().timestamp();
+            let end_time = jiff::Timestamp::now().as_second();
             let ended_uid = runtime.config.current_uid.clone().unwrap_or_default();
             let mut ended_title = String::new();
 

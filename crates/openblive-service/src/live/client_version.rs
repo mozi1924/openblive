@@ -39,14 +39,14 @@ pub async fn refresh_live_client_version_inner(state: &AppState) -> Result<(Stri
         let mut runtime = state.runtime.lock().await;
         runtime.config.live_client_version = version.clone();
         runtime.config.live_client_build = build;
-        runtime.config.live_client_synced_at = chrono::Utc::now().timestamp();
+        runtime.config.live_client_synced_at = jiff::Timestamp::now().as_second();
         save_config(&state.config_path, &runtime.config, &state.master_key);
         drop(runtime);
         endpoints::set_live_client_identity(&version, build);
         return Ok((version, build));
     }
 
-    let ts = chrono::Utc::now().timestamp().to_string();
+    let ts = jiff::Timestamp::now().as_second().to_string();
     let mut params = BTreeMap::new();
     params.insert("system_version".into(), "2".into());
     params.insert("ts".into(), ts);
@@ -81,7 +81,7 @@ pub async fn refresh_live_client_version_inner(state: &AppState) -> Result<(Stri
     let mut runtime = state.runtime.lock().await;
     runtime.config.live_client_version = version.clone();
     runtime.config.live_client_build = build;
-    runtime.config.live_client_synced_at = chrono::Utc::now().timestamp();
+    runtime.config.live_client_synced_at = jiff::Timestamp::now().as_second();
     save_config(&state.config_path, &runtime.config, &state.master_key);
     drop(runtime);
     endpoints::set_live_client_identity(&version, build);
@@ -110,7 +110,7 @@ pub(crate) async fn resolve_live_client_version(state: &AppState, force_refresh:
         )
     };
 
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let stale = synced_at <= 0 || now - synced_at >= LIVE_CLIENT_VERSION_TTL_SECS;
     let missing = cached_version.trim().is_empty() || cached_build == 0;
     let should_refresh = force_refresh || stale || missing;

@@ -1,15 +1,15 @@
 use anyhow::{anyhow, Result};
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
-use rodio::{Decoder, OutputStream, Sink, Source};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, OnceLock};
 
 struct AudioSession {
-    // The stream must outlive the Sink; dropping it stops playback immediately.
-    _stream: OutputStream,
-    sink: Arc<Sink>,
+    // The stream must outlive the Player; dropping it stops playback immediately.
+    _stream: MixerDeviceSink,
+    sink: Arc<Player>,
     device_name: String,
 }
 
@@ -89,8 +89,8 @@ fn open_session(device_name: &str) -> Result<AudioSession> {
     if !device_name.is_empty() && device_name != "default" {
         if let Ok(output_devices) = host.output_devices() {
             for dev in output_devices {
-                if let Ok(name) = dev.name() {
-                    if name == device_name {
+                if let Ok(desc) = dev.description() {
+                    if desc.name() == device_name {
                         selected_device = Some(dev);
                         break;
                     }
@@ -99,16 +99,16 @@ fn open_session(device_name: &str) -> Result<AudioSession> {
         }
     }
 
-    let (stream, stream_handle) = match selected_device {
-        Some(dev) => OutputStream::try_from_device(&dev)
-            .or_else(|_| OutputStream::try_default())
+    let mut stream = match selected_device {
+        Some(dev) => DeviceSinkBuilder::from_device(dev)
+            .and_then(|builder| builder.open_stream())
+            .or_else(|_| DeviceSinkBuilder::open_default_sink())
             .map_err(|e| anyhow!("Failed to open audio output stream: {e}"))?,
-        None => OutputStream::try_default()
+        None => DeviceSinkBuilder::open_default_sink()
             .map_err(|e| anyhow!("Failed to open default audio output stream: {e}"))?,
     };
-    let sink = Arc::new(
-        Sink::try_new(&stream_handle).map_err(|e| anyhow!("Failed to create audio Sink: {e}"))?,
-    );
+    stream.log_on_drop(false);
+    let sink = Arc::new(Player::connect_new(stream.mixer()));
 
     Ok(AudioSession {
         _stream: stream,
@@ -157,7 +157,8 @@ pub fn list_audio_output_devices() -> Vec<String> {
     let mut devices = vec!["default".to_string()];
     if let Ok(output_devices) = host.output_devices() {
         for dev in output_devices {
-            if let Ok(name) = dev.name() {
+            if let Ok(desc) = dev.description() {
+                let name = desc.name().to_string();
                 if !devices.contains(&name) {
                     devices.push(name);
                 }

@@ -51,7 +51,7 @@ async fn fetch_remote_recent_areas(
         return Vec::new();
     }
     let (version, build, _) = resolve_live_client_version(state, false).await;
-    let ts = chrono::Utc::now().timestamp().to_string();
+    let ts = jiff::Timestamp::now().as_second().to_string();
     let mut base = BTreeMap::new();
     base.insert("roomid".into(), room_id.to_string());
     let signed = livehime_sign(&base, true, &version, build, &live_platform(), &ts);
@@ -227,7 +227,7 @@ pub async fn sync_live_status_runtime(state: &AppState) -> SessionState {
                                 live_key: fallback_key,
                                 title: user.last_title.clone(),
                                 start_time: super::flow::parse_live_time_ts(&prev_live_time),
-                                end_time: chrono::Utc::now().timestamp(),
+                                end_time: jiff::Timestamp::now().as_second(),
                                 end_reason: "remote_stop".to_string(),
                                 cut_off_reason: None,
                                 stats: None,

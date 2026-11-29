@@ -41,7 +41,7 @@ pub(super) enum RefreshCookieResult {
 }
 
 pub(super) fn current_timestamp_millis() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
 }
 
 pub(super) fn error_message(value: &Value, fallback: &str) -> String {

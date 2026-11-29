@@ -110,7 +110,7 @@ pub(crate) fn apply_profile_state_from_remote(
     accept_remote_as_submitted: bool,
 ) {
     sync_live_profile_state_defaults(user);
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let normalized_cover_url = normalize_cover_url(cover_url);
 
     if accept_remote_as_submitted || user.live_profile_state.title.submitted.is_empty() {

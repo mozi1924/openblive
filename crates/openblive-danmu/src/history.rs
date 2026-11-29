@@ -1,4 +1,3 @@
-use chrono::{FixedOffset, NaiveDateTime, TimeZone};
 use openblive_bili::{
     avatar,
     client::BiliClient,
@@ -10,10 +9,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 fn parse_history_created_at_ms(timeline: &str) -> Option<i64> {
-    let naive = NaiveDateTime::parse_from_str(timeline, "%Y-%m-%d %H:%M:%S").ok()?;
-    let offset = FixedOffset::east_opt(8 * 3600)?;
-    let dt = offset.from_local_datetime(&naive).single()?;
-    Some(dt.timestamp_millis())
+    let dt = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", timeline).ok()?;
+    let ts = jiff::tz::Offset::constant(8).to_timestamp(dt).ok()?;
+    Some(ts.as_millisecond())
 }
 
 fn normalize_history_time_text(timeline: &str) -> String {
@@ -22,7 +20,7 @@ fn normalize_history_time_text(timeline: &str) -> String {
         return trimmed[trimmed.len() - 8..].to_string();
     }
     if trimmed.is_empty() {
-        return chrono::Local::now().format("%H:%M:%S").to_string();
+        return jiff::ZonedDateTime::now().strftime("%H:%M:%S").to_string();
     }
     trimmed.to_string()
 }

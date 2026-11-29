@@ -68,7 +68,7 @@ pub(crate) async fn mark_current_user_login_invalid(state: &AppState, reason: &s
     if let Some(user) = runtime.config.users.get_mut(&uid) {
         user.login_invalid = true;
         user.auth_fail_count = user.auth_fail_count.saturating_add(1);
-        user.last_auth_fail_at = chrono::Utc::now().timestamp();
+        user.last_auth_fail_at = jiff::Timestamp::now().as_second();
         fail_count = user.auth_fail_count;
         cookie_diag = cookie_diagnostics(&user.cookie);
         room_id = user.room_id.clone();
