@@ -1,22 +1,45 @@
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Server, Key } from "lucide-react";
+import { useAppShell } from "../../../contexts/AppShellContext";
 import { useI18n } from "../../../contexts/I18nContext";
 import type { StreamInfo, StreamEndpoint } from "../../../types/studio";
+import { writeClipboardText } from "../../../utils/clipboard";
 
 type StreamEndpointsPanelProps = {
   rtmp: StreamInfo | null;
-  copiedKey: string | null;
-  onCopyToClipboard: (text: string, type: string) => Promise<void>;
 };
 
-export function StreamEndpointsPanel({
-  rtmp,
-  copiedKey,
-  onCopyToClipboard,
-}: StreamEndpointsPanelProps) {
+export function StreamEndpointsPanel({ rtmp }: StreamEndpointsPanelProps) {
   const { t } = useI18n();
+  const { appendLog } = useAppShell();
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    [],
+  );
+
   if (!rtmp) {
     return null;
   }
+
+  const handleCopy = async (text: string, type: string) => {
+    try {
+      await writeClipboardText(text);
+      setCopiedKey(type);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+      timerRef.current = window.setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      appendLog(t("ui.ctrl.copy_failed"));
+    }
+  };
 
   const streamEndpoints = buildStreamEndpoints(rtmp);
   const primaryEndpoint = streamEndpoints[0];
@@ -45,7 +68,7 @@ export function StreamEndpointsPanel({
             </div>
             <button
               type="button"
-              onClick={() => void onCopyToClipboard(primaryEndpoint?.addr || "", "server")}
+              onClick={() => void handleCopy(primaryEndpoint?.addr || "", "server")}
               disabled={!primaryEndpoint?.addr}
               title={t("ui.stream.copy")}
               className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
@@ -71,7 +94,7 @@ export function StreamEndpointsPanel({
             </div>
             <button
               type="button"
-              onClick={() => void onCopyToClipboard(primaryEndpoint?.code || "", "key")}
+              onClick={() => void handleCopy(primaryEndpoint?.code || "", "key")}
               disabled={!primaryEndpoint?.code}
               title={t("ui.stream.copy")}
               className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded border border-white/8 bg-white/6 text-gray-300 transition-all hover:bg-white/12 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"

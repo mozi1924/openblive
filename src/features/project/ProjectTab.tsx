@@ -1,15 +1,6 @@
 import { BookOpen, HeartHandshake, Layers3, Wrench, Link as LinkIcon, RefreshCcw, Download } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
-
-type ProjectTabProps = {
-  appVersion: string;
-  appBundleType: string | null;
-  availableAppUpdateVersion: string | null;
-  checkingAppUpdate: boolean;
-  installingAppUpdate: boolean;
-  onCheckAppUpdate: () => void;
-  onRunPlatformUpdateAction: () => void;
-};
+import { useAppUpdate } from "./AppUpdateContext";
 
 const techStacks = [
   {
@@ -37,16 +28,18 @@ const acknowledgements = [
   { name: "xfgryujk/blivechat", url: "https://github.com/xfgryujk/blivechat" },
 ] as const;
 
-export function ProjectTab({
-  appVersion,
-  appBundleType,
-  availableAppUpdateVersion,
-  checkingAppUpdate,
-  installingAppUpdate,
-  onCheckAppUpdate,
-  onRunPlatformUpdateAction,
-}: ProjectTabProps) {
+export function ProjectTab() {
   const { t, tf } = useI18n();
+  const {
+    state: {
+      appVersion,
+      appBundleType,
+      availableAppUpdateVersion,
+      checkingAppUpdate,
+      installingAppUpdate,
+    },
+    actions: { checkAppUpdate, runPlatformUpdateAction },
+  } = useAppUpdate();
   const hasAvailableUpdate = Boolean(availableAppUpdateVersion?.trim());
   const actionDisabled = checkingAppUpdate || installingAppUpdate;
   const updateActionLabel = (() => {
@@ -102,9 +95,9 @@ export function ProjectTab({
             type="button"
             onClick={() => {
               if (hasAvailableUpdate) {
-                onRunPlatformUpdateAction();
+                void runPlatformUpdateAction();
               } else {
-                onCheckAppUpdate();
+                void checkAppUpdate({ promptOnAvailable: true, silent: false });
               }
             }}
             disabled={actionDisabled}

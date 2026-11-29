@@ -2,27 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Update as TauriUpdate } from "@tauri-apps/plugin-updater";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { ActiveTab } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
 
 const APP_UPDATE_POLL_INTERVAL_MS = 60 * 60 * 1000;
 const RELEASES_PAGE_URL = "https://github.com/mozi1924/openblive/releases";
 
-type ConfirmPayload = {
-  title: string;
-  description: string;
-  confirmText: string;
-  tone: "primary" | "danger";
-};
-
-type AlertPayload = ConfirmPayload;
-
 type UseAppUpdateControllerParams = {
   localeSetting: LocaleSetting;
   append: (line: string) => void;
   notifyActionResult: (payload: { text: string; tone: "success" | "error" }) => void;
-  requestConfirm: (payload: ConfirmPayload) => Promise<boolean>;
-  requestAlert: (payload: AlertPayload) => Promise<void>;
+  requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
+  requestAlert: (payload: ConfirmRequestPayload) => Promise<void>;
   revealMainWindowForAction: () => Promise<void>;
   setActiveTab: Dispatch<SetStateAction<ActiveTab>>;
 };

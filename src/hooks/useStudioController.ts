@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { studioApi } from "../services/studioApi";
 import type {
-  ActiveTab,
   DanmuMsg,
-  LiveCoverAdvice,
-  LiveCoverHistoryItem,
   LiveProfileState,
   Session,
   StreamInfo,
   User,
 } from "../types/studio";
-import { writeClipboardText } from "../utils/clipboard";
-import { prepareLiveCoverUpload } from "../utils/coverUpload";
 import { resolveBackendMessage, t, tf } from "../utils/i18n";
 import { resolveSessionLiveState } from "../utils/liveStatus";
 import { clearLiveStreamInfoCache, readLiveStreamInfoCache } from "../utils/liveStreamCache";
@@ -30,28 +25,24 @@ import { useStudioControllerEffects } from "./studio/useStudioControllerEffects"
 import { useAccountController } from "./studio/useAccountController";
 import { useLiveInteractionActions } from "./studio/useLiveInteractionActions";
 import { useDanmuMessageFeed } from "./studio/useDanmuMessageFeed";
-import { useAppUpdateController } from "./studio/useAppUpdateController";
-import { useLiveUserManageController } from "./studio/useLiveUserManageController";
 import { useAppConfigController } from "./studio/useAppConfigController";
+import { useLiveCoverController } from "./studio/useLiveCoverController";
+import { useAppShell } from "../contexts/AppShellContext";
 import { useConfirmDialog } from "../contexts/ConfirmDialogContext";
 import { useTopNotice } from "../contexts/TopNoticeContext";
 
-type PendingCoverUpload = {
-  dataUrl: string;
-  fileName: string;
-  mimeType: string;
-  filePath?: string;
-};
-
-
-
 export function useStudioController() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("account");
-  const [showLogs, setShowLogs] = useState(false);
+  const {
+    activeTab,
+    setActiveTab,
+    showLogs,
+    toggleLogs,
+    closeLogs,
+    revealMainWindowForAction,
+  } = useAppShell();
   const [showLiveOnlineRankPanel, setShowLiveOnlineRankPanel] = useState(false);
-  const [showUserManagePanel, setShowUserManagePanel] = useState(false);
   const { pushTopNotice } = useTopNotice();
-  const { requestConfirm, requestAlert, getConfirmSelectValue } = useConfirmDialog();
+  const { requestConfirm, requestAlert } = useConfirmDialog();
 
   const [qrcode, setQrcode] = useState("");
   const [qrcodeKey, setQrcodeKey] = useState("");
@@ -64,16 +55,6 @@ export function useStudioController() {
 
   const [title, setTitle] = useState(t("auto", "ui.ctrl.default_title"));
   const [roomNews, setRoomNews] = useState("");
-  const [liveReserveTitle, setLiveReserveTitle] = useState("");
-  const [liveReserveStartAt, setLiveReserveStartAt] = useState("");
-  const [liveReserveCreateDynamic, setLiveReserveCreateDynamic] = useState(true);
-  const [cover, setCover] = useState("");
-  const [coverRenderSrc, setCoverRenderSrc] = useState("");
-  const [pendingCoverUpload, setPendingCoverUpload] = useState<PendingCoverUpload | null>(null);
-  const [coverHistory, setCoverHistory] = useState<LiveCoverHistoryItem[]>([]);
-  const [coverAdvice, setCoverAdvice] = useState<LiveCoverAdvice | null>(null);
-  const [coverHistoryLoading, setCoverHistoryLoading] = useState(false);
-  const [coverAdviceLoading, setCoverAdviceLoading] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [tagAuditStatusMap, setTagAuditStatusMap] = useState<Record<string, number>>({});
   const [tagInput, setTagInput] = useState("");
@@ -89,7 +70,6 @@ export function useStudioController() {
   const [faceQr, setFaceQr] = useState("");
   const [faceQrContent, setFaceQrContent] = useState("");
   const [showFaceModal, setShowFaceModal] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [recentAreas, setRecentAreas] = useState<RecentArea[]>([]);
   const [profileState, setProfileState] = useState<LiveProfileState>(defaultProfileState);
 
@@ -104,9 +84,7 @@ export function useStudioController() {
   const titleDirtyRef = useRef(false);
   const areaDirtyRef = useRef(false);
   const tagsDirtyRef = useRef(false);
-  const coverDirtyRef = useRef(false);
   const roomNewsDirtyRef = useRef(false);
-  const coverDraftVersionRef = useRef(0);
   const activeUidRef = useRef<string | null>(null);
   const currentUserRef = useRef<User | null>(null);
   const parentRef = useRef("");
@@ -161,38 +139,44 @@ export function useStudioController() {
     },
   } = appConfigController;
 
-  const revealMainWindowForAction = useCallback(async () => {
-    await studioApi.revealMainWindow().catch((error) => {
-      append(
-        tf(localeSetting, "ui.ctrl.reveal_failed", {
-          msg: resolveBackendMessage(String(error), localeSetting),
-        }),
-      );
-    });
-  }, [append, localeSetting]);
-  const appUpdateController = useAppUpdateController({
+  const applyProfileState = useCallback((nextState?: LiveProfileState | null) => {
+    const normalized = normalizeProfileState(nextState);
+    setProfileState(normalized);
+  }, []);
+
+  const coverController = useLiveCoverController({
     localeSetting,
     append,
-    notifyActionResult: pushTopNotice,
-    requestConfirm,
-    requestAlert,
-    revealMainWindowForAction,
-    setActiveTab,
+    pushTopNotice,
+    activeUidRef,
+    currentUserRef,
+    profileState,
+    setCurrentUser,
+    setProfileState,
+    applyProfileState,
   });
   const {
     state: {
-      appVersion,
-      appBundleType,
-      availableAppUpdateVersion,
-      checkingAppUpdate,
-      installingAppUpdate,
+      cover,
+      coverRenderSrc,
+      pendingCoverUpload,
+      coverHistory,
+      coverAdvice,
+      coverHistoryLoading,
+      coverAdviceLoading,
     },
+    refs: { coverDirtyRef, coverDraftVersionRef },
     actions: {
-      checkAppUpdate,
-      downloadAndInstallAppUpdate,
-      runPlatformUpdateAction,
+      setCover,
+      applyCoverFromUser,
+      resetCoverState,
+      refreshLiveCoverHistory,
+      refreshLiveCoverAdvice,
+      selectHistoryCover,
+      selectCoverFile,
+      submitCover,
     },
-  } = appUpdateController;
+  } = coverController;
 
   const danmuVoteController = useDanmuVoteController({
     activeUidRef,
@@ -342,7 +326,6 @@ export function useStudioController() {
   useEffect(() => {
     if (activeTab !== "danmu") {
       setShowLiveOnlineRankPanel(false);
-      setShowUserManagePanel(false);
     }
   }, [activeTab]);
 
@@ -352,11 +335,6 @@ export function useStudioController() {
     }
     void loadLiveOnlineRank({ silent: true });
   }, [activeTab, hasLiveAuth, loadLiveOnlineRank, showLiveOnlineRankPanel]);
-
-  const applyProfileState = useCallback((nextState?: LiveProfileState | null) => {
-    const normalized = normalizeProfileState(nextState);
-    setProfileState(normalized);
-  }, []);
 
   const applyUserDraftValues = useCallback(
     (
@@ -377,19 +355,8 @@ export function useStudioController() {
       const forceTags = options?.forceTags ?? false;
       const forceRoomNews = options?.forceRoomNews ?? false;
 
-      if (allowCover && (forceCover || !coverDirtyRef.current)) {
-        const lastCover = normalizeCoverValue(user.last_cover || "");
-        const lastAsset = normalizeCoverValue(user.last_cover_asset || "");
-        setCover(lastCover);
-        setCoverRenderSrc(lastAsset);
-        setPendingCoverUpload(null);
-        if (!lastAsset && lastCover && !lastCover.startsWith("data:")) {
-          void studioApi.getCoverDataUrl(lastCover).then((res) => {
-            if (res.code === 0 && res.data?.data_url) {
-              setCoverRenderSrc(normalizeCoverValue(res.data.data_url));
-            }
-          });
-        }
+      if (allowCover) {
+        applyCoverFromUser(user, forceCover);
       }
       if (forceTitle || !titleDirtyRef.current) {
         setTitle(user.last_title || "");
@@ -410,102 +377,7 @@ export function useStudioController() {
         setTagInput("");
       }
     },
-    [],
-  );
-
-  const resolvePersistedCoverUrl = useCallback((value?: string | null) => {
-    const normalized = normalizeCoverValue(value);
-    return normalized.startsWith("data:") ? "" : normalized;
-  }, []);
-
-  const refreshLiveCoverHistory = useCallback(async () => {
-    const requestUid = activeUidRef.current;
-    if (!requestUid) {
-      setCoverHistory([]);
-      return;
-    }
-    setCoverHistoryLoading(true);
-    try {
-      const res = await studioApi.getLiveCoverHistory();
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      if (res.code === 0 && res.data) {
-        setCoverHistory(res.data.history || []);
-        return;
-      }
-      append(
-        tf(localeSetting, "ui.ctrl.cover_history_load_failed", {
-          msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.api_error"), localeSetting),
-        }),
-      );
-    } catch (error) {
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      append(
-        tf(localeSetting, "ui.ctrl.cover_history_load_failed", {
-          msg: resolveBackendMessage(String(error), localeSetting),
-        }),
-      );
-    } finally {
-      if (requestUid === activeUidRef.current) {
-        setCoverHistoryLoading(false);
-      }
-    }
-  }, [activeUidRef, append, localeSetting]);
-
-  const refreshLiveCoverAdvice = useCallback(
-    async (coverUrl?: string | null) => {
-      const requestUid = activeUidRef.current;
-      const targetCover =
-        resolvePersistedCoverUrl(coverUrl) ||
-        resolvePersistedCoverUrl(currentUserRef.current?.last_cover) ||
-        resolvePersistedCoverUrl(profileState.cover.effective) ||
-        resolvePersistedCoverUrl(profileState.cover.submitted) ||
-        resolvePersistedCoverUrl(cover);
-      if (!requestUid) {
-        setCoverAdvice(null);
-        return;
-      }
-      if (!targetCover) {
-        setCoverAdvice(null);
-        return;
-      }
-
-      setCoverAdviceLoading(true);
-      try {
-        const res = await studioApi.getLiveCoverAdvice(targetCover);
-        if (requestUid !== activeUidRef.current) {
-          return;
-        }
-        if (res.code === 0) {
-          setCoverAdvice(res.data || null);
-          return;
-        }
-        setCoverAdvice(null);
-        append(
-          tf(localeSetting, "ui.ctrl.cover_advice_load_failed", {
-            msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.api_error"), localeSetting),
-          }),
-        );
-      } catch (error) {
-        if (requestUid !== activeUidRef.current) {
-          return;
-        }
-        setCoverAdvice(null);
-        append(
-          tf(localeSetting, "ui.ctrl.cover_advice_load_failed", {
-            msg: resolveBackendMessage(String(error), localeSetting),
-          }),
-        );
-      } finally {
-        if (requestUid === activeUidRef.current) {
-          setCoverAdviceLoading(false);
-        }
-      }
-    },
-    [activeUidRef, append, cover, localeSetting, profileState.cover.effective, profileState.cover.submitted, resolvePersistedCoverUrl],
+    [applyCoverFromUser],
   );
 
   const refreshSession = useCallback(async () => {
@@ -639,43 +511,6 @@ export function useStudioController() {
     append(t(localeSetting, "ui.ctrl.partitions_synced"));
   }, [append, localeSetting]);
 
-  const liveUserManageController = useLiveUserManageController({
-    localeSetting,
-    append,
-    currentUserUid: currentUser?.uid,
-    showUserManagePanel,
-    requestConfirm,
-    getConfirmSelectValue,
-    notifyActionResult: pushTopNotice,
-  });
-  const {
-    state: {
-      userManageActiveTab,
-      liveSilentUserList,
-      liveSilentUserListLoading,
-      liveBlackUserList,
-      liveBlackUserListLoading,
-      liveRoomAdminList,
-      liveRoomAdminListLoading,
-    },
-    actions: {
-      refreshSilentUserList,
-      refreshBlackUserList,
-      refreshRoomAdminList,
-      requestMuteUserByDanmu,
-      requestBlackUserByDanmu,
-      requestRoomAdminByDanmu,
-      requestRemoveRoomAdminByDanmu,
-      requestRemoveSilentUser,
-      requestRemoveBlackUser,
-      requestRemoveRoomAdmin,
-      changeRoomAdminPage,
-      changeSilentUserPage,
-      changeBlackUserPage,
-      changeUserManageTab,
-    },
-  } = liveUserManageController;
-
   const liveInteractionActions = useLiveInteractionActions({
     localeSetting,
     append,
@@ -754,161 +589,6 @@ export function useStudioController() {
     return synced;
   }, []);
 
-  const selectHistoryCover = useCallback(async (coverUrl: string, assetUrl?: string) => {
-    coverDirtyRef.current = true;
-    coverDraftVersionRef.current += 1;
-    setPendingCoverUpload(null);
-    setCover(coverUrl);
-    const initialAsset = normalizeCoverValue(assetUrl || "");
-    setCoverRenderSrc(initialAsset);
-    if (!initialAsset && coverUrl) {
-      const res = await studioApi.getCoverDataUrl(coverUrl);
-      if (res.code === 0 && res.data?.data_url) {
-        setCoverRenderSrc(normalizeCoverValue(res.data.data_url));
-      }
-    }
-  }, []);
-
-  const selectCoverFile = useCallback(async (file: File | null) => {
-    if (!file) {
-      return;
-    }
-    const isImageFile =
-      file.type.startsWith("image/") ||
-      /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
-    if (!isImageFile) {
-      const message = t(localeSetting, "ui.ctrl.cover_invalid_file");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-    try {
-      const filePath = (file as File & { path?: string }).path || undefined;
-      const prepared = await prepareLiveCoverUpload(file);
-      coverDirtyRef.current = true;
-      coverDraftVersionRef.current += 1;
-      setPendingCoverUpload({
-        dataUrl: prepared.dataUrl,
-        fileName: prepared.fileName,
-        mimeType: prepared.mimeType,
-        filePath,
-      });
-      setCover(prepared.dataUrl);
-      setCoverRenderSrc(prepared.dataUrl);
-      setCoverAdvice(null);
-    } catch {
-      const message = t(localeSetting, "ui.ctrl.cover_read_failed");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-    }
-  }, [append, localeSetting, pushTopNotice]);
-
-  const submitCover = useCallback(async () => {
-    const requestUid = activeUidRef.current;
-    const remoteCover = resolvePersistedCoverUrl(cover);
-    const uploadPayload = pendingCoverUpload;
-    if (!requestUid) {
-      return;
-    }
-    if (!remoteCover && !uploadPayload) {
-      const message = t(localeSetting, "ui.ctrl.cover_missing");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-
-    setProfileState((prev) => ({
-      ...prev,
-      cover: {
-        ...prev.cover,
-        transport: "saving",
-        message: "",
-      },
-    }));
-
-    try {
-      let nextCover = remoteCover;
-      if (uploadPayload) {
-        const uploadRes = uploadPayload.filePath
-          ? await studioApi.uploadLiveCoverFile(uploadPayload.filePath)
-          : await studioApi.uploadLiveCover(
-              uploadPayload.dataUrl,
-              uploadPayload.fileName,
-              uploadPayload.mimeType,
-            );
-        if (requestUid !== activeUidRef.current) {
-          return;
-        }
-        if (uploadRes.code !== 0 || !uploadRes.data?.location) {
-          throw new Error(uploadRes.msg || t(localeSetting, "ui.ctrl.cover_upload_failed_default"));
-        }
-        nextCover = uploadRes.data.location;
-      }
-
-      const res = await studioApi.updateLiveCover(nextCover);
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      if (res.code !== 0) {
-        throw new Error(res.msg || t(localeSetting, "ui.ctrl.cover_apply_failed_default"));
-      }
-
-      const persistedCover = normalizeCoverValue(res.data?.cover || nextCover);
-      const persistedCoverAsset = normalizeCoverValue(res.data?.cover_asset_url || "");
-      coverDirtyRef.current = false;
-      setPendingCoverUpload(null);
-      setCover(persistedCover);
-      setCoverRenderSrc((current) => persistedCoverAsset || current);
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              last_cover: persistedCover,
-              last_cover_asset: persistedCoverAsset || prev.last_cover_asset,
-              live_profile_state: res.data?.profile_state || prev.live_profile_state,
-            }
-          : prev,
-      );
-      if (res.data?.profile_state) {
-        applyProfileState(res.data.profile_state);
-      }
-      await refreshLiveCoverHistory();
-      await refreshLiveCoverAdvice(persistedCover);
-      const message = t(localeSetting, "ui.ctrl.cover_apply_ok");
-      append(message);
-      pushTopNotice({ text: message, tone: "success" });
-    } catch (error) {
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      const message = resolveBackendMessage(String(error), localeSetting);
-      setProfileState((prev) => ({
-        ...prev,
-        cover: {
-          ...prev.cover,
-          transport: "failed",
-          message,
-        },
-      }));
-      const line = tf(localeSetting, "ui.ctrl.cover_apply_failed", { msg: message });
-      append(line);
-      pushTopNotice({ text: line, tone: "error" });
-    }
-  }, [
-    activeUidRef,
-    append,
-    applyProfileState,
-    cover,
-    localeSetting,
-    pendingCoverUpload,
-    pushTopNotice,
-    refreshLiveCoverHistory,
-    refreshLiveCoverAdvice,
-    resolvePersistedCoverUrl,
-    setCurrentUser,
-    setProfileState,
-  ]);
-
   const submitRoomNews = useCallback(async (event: React.FormEvent) => {
     event.preventDefault();
     const requestUid = activeUidRef.current;
@@ -954,67 +634,6 @@ export function useStudioController() {
     }
   }, [activeUidRef, append, localeSetting, pushTopNotice, roomNews]);
 
-  const submitLiveReserve = useCallback(async (event: React.FormEvent) => {
-    event.preventDefault();
-    const requestUid = activeUidRef.current;
-    if (!requestUid) {
-      return;
-    }
-    const title = liveReserveTitle.trim();
-    if (!title) {
-      const message = t(localeSetting, "ui.ctrl.live_reserve_missing_title");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-    if (!liveReserveStartAt.trim()) {
-      const message = t(localeSetting, "ui.ctrl.live_reserve_missing_time");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-    const startAt = new Date(liveReserveStartAt);
-    const startSeconds = Math.floor(startAt.getTime() / 1000);
-    if (!Number.isFinite(startSeconds) || startSeconds <= Math.floor(Date.now() / 1000)) {
-      const message = t(localeSetting, "ui.ctrl.live_reserve_invalid_time");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-
-    try {
-      const res = await studioApi.createLiveReserve(title, startSeconds, liveReserveCreateDynamic);
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      if (res.code !== 0 || !res.data) {
-        throw new Error(res.msg || t(localeSetting, "ui.ctrl.live_reserve_create_failed_default"));
-      }
-      const message = tf(localeSetting, "ui.ctrl.live_reserve_created", {
-        title,
-        time: new Date(startSeconds * 1000).toLocaleString(),
-      });
-      append(message);
-      pushTopNotice({ text: message, tone: "success" });
-    } catch (error) {
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      const message = resolveBackendMessage(String(error), localeSetting);
-      const line = tf(localeSetting, "ui.ctrl.live_reserve_create_failed", { msg: message });
-      append(line);
-      pushTopNotice({ text: line, tone: "error" });
-    }
-  }, [
-    activeUidRef,
-    append,
-    liveReserveCreateDynamic,
-    liveReserveStartAt,
-    liveReserveTitle,
-    localeSetting,
-    pushTopNotice,
-  ]);
-
   useEffect(() => {
     if (!hasLiveAuth || !hasPendingReviewOption) {
       return;
@@ -1048,15 +667,8 @@ export function useStudioController() {
     }
     roomNewsDirtyRef.current = false;
     setRoomNews("");
-    setLiveReserveTitle("");
-    setLiveReserveStartAt("");
-    setLiveReserveCreateDynamic(true);
-    setCoverHistory([]);
-    setCoverAdvice(null);
-    setPendingCoverUpload(null);
-    setCover("");
-    setCoverRenderSrc("");
-  }, [hasLiveAuth]);
+    resetCoverState();
+  }, [hasLiveAuth, resetCoverState]);
 
   useEffect(() => {
     if (!hasLiveAuth) {
@@ -1099,19 +711,6 @@ export function useStudioController() {
     refreshLiveTags,
     tags,
   ]);
-
-  const copyToClipboard = useCallback(
-    async (text: string, type: string) => {
-      try {
-        await writeClipboardText(text);
-        setCopiedKey(type);
-        window.setTimeout(() => setCopiedKey(null), 2000);
-      } catch {
-        append(t(localeSetting, "ui.ctrl.copy_failed"));
-      }
-    },
-    [append, localeSetting],
-  );
 
   const changeParent = useCallback(
     (newParent: string) => {
@@ -1186,13 +785,8 @@ export function useStudioController() {
       accounts,
       activeTab,
       appConfig,
-      appVersion,
-      appBundleType,
-      availableAppUpdateVersion,
-      checkingAppUpdate,
       child,
       children,
-      copiedKey,
       currentUser,
       danmuListening,
       danmuOverlayVisible,
@@ -1204,12 +798,6 @@ export function useStudioController() {
       liveVoteHistory,
       liveOnlineRankData,
       liveOnlineRankLoading,
-      liveSilentUserList,
-      liveSilentUserListLoading,
-      liveBlackUserList,
-      liveBlackUserListLoading,
-      liveRoomAdminList,
-      liveRoomAdminListLoading,
       liveVoteLoading,
       liveVoteSubmitting,
       liveVoteTerminating,
@@ -1238,21 +826,15 @@ export function useStudioController() {
       rtmp,
       session,
       showLiveOnlineRankPanel,
-      showUserManagePanel,
       showFaceModal,
       showLogs,
-      installingAppUpdate,
       savingConfig,
       savingLocale,
       tagInput,
       tags,
       tagAuditStatusMap,
       title,
-      userManageActiveTab,
       roomNews,
-      liveReserveTitle,
-      liveReserveStartAt,
-      liveReserveCreateDynamic,
       cover,
       coverRenderSrc,
       coverAdvice,
@@ -1269,8 +851,7 @@ export function useStudioController() {
         setLogs([]);
       },
       closeFaceModal: () => setShowFaceModal(false),
-      closeLogs: () => setShowLogs(false),
-      copyToClipboard,
+      closeLogs,
       loadAccounts,
       loadPartitions,
       loadQrcode,
@@ -1282,25 +863,12 @@ export function useStudioController() {
       retryStartLive,
       toggleLiveOnlineRankPanel: () => {
         setShowLiveOnlineRankPanel((prev) => !prev);
-        setShowUserManagePanel(false);
-      },
-      toggleUserManagePanel: () => {
-        setShowUserManagePanel((prev) => {
-          const next = !prev;
-          if (next) {
-            changeUserManageTab("silent");
-          }
-          return next;
-        });
-        setShowLiveOnlineRankPanel(false);
       },
       closeLiveOnlineRankPanel: () => setShowLiveOnlineRankPanel(false),
-      closeUserManagePanel: () => setShowUserManagePanel(false),
       setActiveTab,
       setChild: changeChild,
       setDanmuText,
       setLiveVoteDuration,
-      setUserManageActiveTab: changeUserManageTab,
       updateAppConfig,
       generateHttpUserAgent,
       updateLocaleConfig,
@@ -1310,9 +878,6 @@ export function useStudioController() {
       setTagInput,
       setTitle,
       setRoomNews: changeRoomNews,
-      setLiveReserveTitle,
-      setLiveReserveStartAt,
-      setLiveReserveCreateDynamic,
       addTag,
       removeTag,
       selectCoverFile,
@@ -1321,17 +886,8 @@ export function useStudioController() {
       refreshLiveTags,
       refreshLiveVoteData: () => loadLiveVoteData(),
       refreshLiveOnlineRank: () => loadLiveOnlineRank(),
-      refreshSilentUserList: () => refreshSilentUserList(),
-      refreshBlackUserList: () => refreshBlackUserList(),
-      refreshRoomAdminList: () => refreshRoomAdminList(),
-      changeSilentUserPage,
-      changeBlackUserPage,
-      changeRoomAdminPage,
       applyLiveVoteTemplate,
       clearLiveVoteDraft: resetLiveVoteDraft,
-      checkAppUpdate: () => checkAppUpdate({ promptOnAvailable: true, silent: false }),
-      downloadAndInstallAppUpdate,
-      runPlatformUpdateAction,
       setLiveVoteQuestion: updateLiveVoteQuestion,
       setLiveVoteOptionA: updateLiveVoteOptionA,
       setLiveVoteOptionB: updateLiveVoteOptionB,
@@ -1347,20 +903,12 @@ export function useStudioController() {
       submitTags,
       submitTitle,
       submitRoomNews,
-      submitLiveReserve,
-      requestMuteUserByDanmu,
-      requestBlackUserByDanmu,
-      requestRoomAdminByDanmu,
-      requestRemoveRoomAdminByDanmu,
-      requestRemoveSilentUser,
-      requestRemoveBlackUser,
-      requestRemoveRoomAdmin,
       switchAccount,
       syncLiveRoomProfile: async () => {
         await syncLiveRoomProfileResources(true);
         await refreshLiveTags();
       },
-      toggleLogs: () => setShowLogs((prev) => !prev),
+      toggleLogs,
     },
     refs: {
       danmuEndRef,

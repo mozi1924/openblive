@@ -6,6 +6,7 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { FaceAuthModal } from "./components/shared/FaceAuthModal";
 import { useSetLocale } from "./contexts/I18nContext";
 import { AccountTab } from "./features/account/AccountTab";
+import { DanmuModerationProvider } from "./features/danmu/DanmuModerationContext";
 import { DanmuTab } from "./features/danmu/DanmuTab";
 import { LiveOnlineRankPanel } from "./features/danmu/LiveOnlineRankPanel";
 import { LiveUserManagePanel } from "./features/danmu/LiveUserManagePanel";
@@ -69,46 +70,46 @@ function App() {
   }, []);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
-      <Sidebar
-        activeTab={state.activeTab}
-        roomId={state.session?.room_id}
-        roomBaseHost={state.appConfig?.host_live_web}
-        liveSessionPhase={liveSessionState.phase}
-        showLogs={state.showLogs}
-        sidebarDragRef={refs.sidebarDragRef}
-        currentUser={state.currentUser}
-        onSelectTab={actions.setActiveTab}
-        onToggleLogs={actions.toggleLogs}
-      />
-
-      <main className="relative flex flex-1 flex-col overflow-hidden">
-        <HeaderBar
+    <DanmuModerationProvider
+      currentUserUid={state.currentUser?.uid}
+      onPanelOpen={actions.closeLiveOnlineRankPanel}
+    >
+      <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
+        <Sidebar
           activeTab={state.activeTab}
-          headerDragRef={refs.headerDragRef}
-          onRefreshAccounts={handleRefreshAccounts}
-          onSyncStream={handleSyncStream}
-          onRefreshDashboard={handleRefreshDashboard}
-          accountsRefreshing={accountsRefreshing}
-          streamSyncing={streamSyncing}
-          dashboardRefreshing={dashboardRefreshing}
-          danmuCount={state.danmus.length}
-          danmuOverlayVisible={state.danmuOverlayVisible}
-          liveOnlineRankPanelOpen={state.showLiveOnlineRankPanel}
-          userManagePanelOpen={state.showUserManagePanel}
-          onShowDanmuOverlay={actions.showDanmuOverlay}
-          onHideDanmuOverlay={actions.hideDanmuOverlay}
-          onToggleLiveOnlineRankPanel={() => {
-            actions.toggleLiveOnlineRankPanel();
-            if (!state.showLiveOnlineRankPanel) {
-              void actions.refreshLiveOnlineRank();
-            }
-          }}
-          onToggleUserManagePanel={() => {
-            actions.toggleUserManagePanel();
-          }}
-          onClearDanmus={actions.clearDanmus}
+          roomId={state.session?.room_id}
+          roomBaseHost={state.appConfig?.host_live_web}
+          liveSessionPhase={liveSessionState.phase}
+          showLogs={state.showLogs}
+          sidebarDragRef={refs.sidebarDragRef}
+          currentUser={state.currentUser}
+          onSelectTab={actions.setActiveTab}
+          onToggleLogs={actions.toggleLogs}
         />
+
+        <main className="relative flex flex-1 flex-col overflow-hidden">
+          <HeaderBar
+            activeTab={state.activeTab}
+            headerDragRef={refs.headerDragRef}
+            onRefreshAccounts={handleRefreshAccounts}
+            onSyncStream={handleSyncStream}
+            onRefreshDashboard={handleRefreshDashboard}
+            accountsRefreshing={accountsRefreshing}
+            streamSyncing={streamSyncing}
+            dashboardRefreshing={dashboardRefreshing}
+            danmuCount={state.danmus.length}
+            danmuOverlayVisible={state.danmuOverlayVisible}
+            liveOnlineRankPanelOpen={state.showLiveOnlineRankPanel}
+            onShowDanmuOverlay={actions.showDanmuOverlay}
+            onHideDanmuOverlay={actions.hideDanmuOverlay}
+            onToggleLiveOnlineRankPanel={() => {
+              actions.toggleLiveOnlineRankPanel();
+              if (!state.showLiveOnlineRankPanel) {
+                void actions.refreshLiveOnlineRank();
+              }
+            }}
+            onClearDanmus={actions.clearDanmus}
+          />
 
         <div className={`flex-1 ${state.activeTab === "danmu" ? "overflow-hidden flex flex-col" : "overflow-y-auto p-8 app-scrollbar"}`}>
           {state.activeTab === "account" && (
@@ -152,14 +153,10 @@ function App() {
                 onChangeTagInput: actions.setTagInput,
                 onChangeTitle: actions.setTitle,
                 onChangeRoomNews: actions.setRoomNews,
-                onChangeLiveReserveTitle: actions.setLiveReserveTitle,
-                onChangeLiveReserveStartAt: actions.setLiveReserveStartAt,
-                onChangeLiveReserveCreateDynamic: actions.setLiveReserveCreateDynamic,
                 onAddTag: actions.addTag,
                 onSelectCoverFile: actions.selectCoverFile,
                 onSelectHistoryCover: actions.selectHistoryCover,
                 onRemoveTag: actions.removeTag,
-                onCopyToClipboard: actions.copyToClipboard,
                 onStartLive: actions.startLive,
                 onStopLive: actions.stopLive,
                 onApplyRecentArea: actions.applyRecentArea,
@@ -167,7 +164,6 @@ function App() {
                 onSubmitCover: actions.submitCover,
                 onSubmitTitle: actions.submitTitle,
                 onSubmitRoomNews: actions.submitRoomNews,
-                onSubmitLiveReserve: actions.submitLiveReserve,
               }}
             />
           )}
@@ -176,7 +172,6 @@ function App() {
             <DanmuTab
               appConfig={state.appConfig}
               currentUser={state.currentUser}
-
               danmuEndRef={refs.danmuEndRef}
               danmuText={state.danmuText}
               danmus={state.danmus}
@@ -192,9 +187,6 @@ function App() {
               liveVoteOptionB={state.liveVoteOptionB}
               liveVoteDuration={state.liveVoteDuration}
               liveVoteSelectedTemplateId={state.liveVoteSelectedTemplateId}
-              silentUserIds={(state.liveSilentUserList?.items || []).map((item) => item.tuid)}
-              blackUserIds={(state.liveBlackUserList?.items || []).map((item) => item.mid)}
-              roomAdminUserIds={(state.liveRoomAdminList?.items || []).map((item) => item.uid)}
               onChangeDanmuText={actions.setDanmuText}
               onRefreshLiveVoteData={actions.refreshLiveVoteData}
               onApplyLiveVoteTemplate={actions.applyLiveVoteTemplate}
@@ -206,24 +198,10 @@ function App() {
               onCreateLiveVote={actions.createLiveVote}
               onTerminateLiveVote={actions.terminateLiveVote}
               onSendDanmu={actions.submitDanmu}
-              onRequestMuteUser={actions.requestMuteUserByDanmu}
-              onRequestBlackUser={actions.requestBlackUserByDanmu}
-              onRequestRoomAdmin={actions.requestRoomAdminByDanmu}
-              onRequestUnroomAdmin={actions.requestRemoveRoomAdminByDanmu}
             />
           )}
 
-          {state.activeTab === "project" && (
-            <ProjectTab
-              appVersion={state.appVersion}
-              appBundleType={state.appBundleType}
-              availableAppUpdateVersion={state.availableAppUpdateVersion}
-              checkingAppUpdate={state.checkingAppUpdate}
-              installingAppUpdate={state.installingAppUpdate}
-              onCheckAppUpdate={actions.checkAppUpdate}
-              onRunPlatformUpdateAction={actions.runPlatformUpdateAction}
-            />
-          )}
+          {state.activeTab === "project" && <ProjectTab />}
 
           {state.activeTab === "settings" && (
             <SettingsTab
@@ -257,40 +235,7 @@ function App() {
           />
         )}
 
-        {state.activeTab === "danmu" && state.showUserManagePanel && (
-          <LiveUserManagePanel
-            activeTab={state.userManageActiveTab}
-            onChangeTab={actions.setUserManageActiveTab}
-            silentListLoading={state.liveSilentUserListLoading}
-            silentList={state.liveSilentUserList?.items || []}
-            silentTotal={state.liveSilentUserList?.total || 0}
-            silentPage={state.liveSilentUserList?.page || 1}
-            silentPageSize={state.liveSilentUserList?.page_size || 20}
-            silentTotalPage={state.liveSilentUserList?.total_page || 1}
-            onRefreshSilentList={actions.refreshSilentUserList}
-            onChangeSilentPage={actions.changeSilentUserPage}
-            onRequestRemoveSilentUser={actions.requestRemoveSilentUser}
-            blackListLoading={state.liveBlackUserListLoading}
-            blackList={state.liveBlackUserList?.items || []}
-            blackTotal={state.liveBlackUserList?.total || 0}
-            blackPage={state.liveBlackUserList?.page || 1}
-            blackPageSize={state.liveBlackUserList?.page_size || 50}
-            blackTotalPage={state.liveBlackUserList?.total_page || 1}
-            onRefreshBlackList={actions.refreshBlackUserList}
-            onChangeBlackPage={actions.changeBlackUserPage}
-            onRequestRemoveBlackUser={actions.requestRemoveBlackUser}
-            roomAdminListLoading={state.liveRoomAdminListLoading}
-            roomAdminList={state.liveRoomAdminList?.items || []}
-            roomAdminTotal={state.liveRoomAdminList?.total || 0}
-            roomAdminPage={state.liveRoomAdminList?.page || 1}
-            roomAdminPageSize={state.liveRoomAdminList?.page_size || 20}
-            roomAdminTotalPage={state.liveRoomAdminList?.total_page || 1}
-            onRefreshRoomAdminList={actions.refreshRoomAdminList}
-            onChangeRoomAdminPage={actions.changeRoomAdminPage}
-            onRequestRemoveRoomAdmin={actions.requestRemoveRoomAdmin}
-            onClose={actions.closeUserManagePanel}
-          />
-        )}
+        <LiveUserManagePanel />
       </main>
 
       {state.showFaceModal && (
@@ -302,6 +247,7 @@ function App() {
         />
       )}
     </div>
+    </DanmuModerationProvider>
   );
 }
 

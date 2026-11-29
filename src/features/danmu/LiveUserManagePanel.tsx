@@ -1,43 +1,11 @@
 import { useEffect } from "react";
 import { Ban, RefreshCw, Shield, ShieldX, UserX, X } from "lucide-react";
+import { useAppShell } from "../../contexts/AppShellContext";
 import { useI18n } from "../../contexts/I18nContext";
-import type { LiveBlackUserItem, LiveRoomAdminItem, LiveSilentUserItem } from "../../types/studio";
+import { useDanmuModeration } from "./DanmuModerationContext";
 import { LiveUserAvatar } from "./LiveUserAvatar";
 
 type UserManageTab = "silent" | "blacklist" | "room_admin";
-
-type LiveUserManagePanelProps = {
-  activeTab: UserManageTab;
-  onChangeTab: (tab: UserManageTab) => void;
-  silentListLoading: boolean;
-  silentList: LiveSilentUserItem[];
-  silentTotal: number;
-  silentPage: number;
-  silentPageSize: number;
-  silentTotalPage: number;
-  onRefreshSilentList: () => Promise<void>;
-  onChangeSilentPage: (page: number) => void;
-  onRequestRemoveSilentUser: (item: LiveSilentUserItem) => Promise<void>;
-  blackListLoading: boolean;
-  blackList: LiveBlackUserItem[];
-  blackTotal: number;
-  blackPage: number;
-  blackPageSize: number;
-  blackTotalPage: number;
-  onRefreshBlackList: () => Promise<void>;
-  onChangeBlackPage: (page: number) => void;
-  onRequestRemoveBlackUser: (item: LiveBlackUserItem) => Promise<void>;
-  roomAdminListLoading: boolean;
-  roomAdminList: LiveRoomAdminItem[];
-  roomAdminTotal: number;
-  roomAdminPage: number;
-  roomAdminPageSize: number;
-  roomAdminTotalPage: number;
-  onRefreshRoomAdminList: () => Promise<void>;
-  onChangeRoomAdminPage: (page: number) => void;
-  onRequestRemoveRoomAdmin: (item: LiveRoomAdminItem) => Promise<void>;
-  onClose: () => void;
-};
 
 type NormalizedRow = {
   key: string;
@@ -84,40 +52,41 @@ const resolveDisplayRank = (page: number, pageSize: number, index: number) => {
   return (safePage - 1) * safePageSize + index + 1;
 };
 
-export function LiveUserManagePanel({
-  activeTab,
-  onChangeTab,
-  silentListLoading,
-  silentList,
-  silentTotal,
-  silentPage,
-  silentPageSize,
-  silentTotalPage,
-  onRefreshSilentList,
-  onChangeSilentPage,
-  onRequestRemoveSilentUser,
-  blackListLoading,
-  blackList,
-  blackTotal,
-  blackPage,
-  blackPageSize,
-  blackTotalPage,
-  onRefreshBlackList,
-  onChangeBlackPage,
-  onRequestRemoveBlackUser,
-  roomAdminListLoading,
-  roomAdminList,
-  roomAdminTotal,
-  roomAdminPage,
-  roomAdminPageSize,
-  roomAdminTotalPage,
-  onRefreshRoomAdminList,
-  onChangeRoomAdminPage,
-  onRequestRemoveRoomAdmin,
-  onClose,
-}: LiveUserManagePanelProps) {
+export function LiveUserManagePanel() {
   const { locale, t, tf } = useI18n();
+  const { activeTab: appTab } = useAppShell();
+  const {
+    showUserManagePanel,
+    closeUserManagePanel: onClose,
+    state: {
+      userManageActiveTab: activeTab,
+      liveSilentUserList,
+      liveSilentUserListLoading: silentListLoading,
+      liveBlackUserList,
+      liveBlackUserListLoading: blackListLoading,
+      liveRoomAdminList,
+      liveRoomAdminListLoading: roomAdminListLoading,
+    },
+    actions: {
+      changeUserManageTab: onChangeTab,
+      refreshSilentUserList: onRefreshSilentList,
+      changeSilentUserPage: onChangeSilentPage,
+      requestRemoveSilentUser: onRequestRemoveSilentUser,
+      refreshBlackUserList: onRefreshBlackList,
+      changeBlackUserPage: onChangeBlackPage,
+      requestRemoveBlackUser: onRequestRemoveBlackUser,
+      refreshRoomAdminList: onRefreshRoomAdminList,
+      changeRoomAdminPage: onChangeRoomAdminPage,
+      requestRemoveRoomAdmin: onRequestRemoveRoomAdmin,
+    },
+  } = useDanmuModeration();
+
+  const visible = appTab === "danmu" && showUserManagePanel;
+
   useEffect(() => {
+    if (!visible) {
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -125,7 +94,29 @@ export function LiveUserManagePanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, visible]);
+
+  if (!visible) {
+    return null;
+  }
+
+  const silentList = liveSilentUserList?.items || [];
+  const silentTotal = liveSilentUserList?.total || 0;
+  const silentPage = liveSilentUserList?.page || 1;
+  const silentPageSize = liveSilentUserList?.page_size || 20;
+  const silentTotalPage = liveSilentUserList?.total_page || 1;
+
+  const blackList = liveBlackUserList?.items || [];
+  const blackTotal = liveBlackUserList?.total || 0;
+  const blackPage = liveBlackUserList?.page || 1;
+  const blackPageSize = liveBlackUserList?.page_size || 50;
+  const blackTotalPage = liveBlackUserList?.total_page || 1;
+
+  const roomAdminList = liveRoomAdminList?.items || [];
+  const roomAdminTotal = liveRoomAdminList?.total || 0;
+  const roomAdminPage = liveRoomAdminList?.page || 1;
+  const roomAdminPageSize = liveRoomAdminList?.page_size || 20;
+  const roomAdminTotalPage = liveRoomAdminList?.total_page || 1;
 
   const anonymousLabel = t("ui.danmu.sender.anonymous");
   const formatBlackMtime = (value: number) => {

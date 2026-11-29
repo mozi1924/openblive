@@ -2,9 +2,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
+import { AppShellProvider } from "./contexts/AppShellContext";
 import { ConfirmDialogProvider } from "./contexts/ConfirmDialogContext";
 import { I18nProvider } from "./contexts/I18nContext";
 import { TopNoticeProvider } from "./contexts/TopNoticeContext";
+import { AppUpdateProvider } from "./features/project/AppUpdateContext";
 import { DanmuOverlayApp } from "./overlay/DanmuOverlayApp";
 import { installContextMenuGuard } from "./utils/contextMenu";
 
@@ -22,7 +24,11 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <I18nProvider>
         <TopNoticeProvider>
           <ConfirmDialogProvider>
-            <App />
+            <AppShellProvider>
+              <AppUpdateProvider>
+                <App />
+              </AppUpdateProvider>
+            </AppShellProvider>
           </ConfirmDialogProvider>
         </TopNoticeProvider>
       </I18nProvider>

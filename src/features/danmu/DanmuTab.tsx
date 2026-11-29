@@ -9,6 +9,7 @@ import {
   UserX,
 } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useDanmuModeration } from "./DanmuModerationContext";
 import { DanmuCard } from "./DanmuMessageCard";
 import { EmoticonPickerPanel } from "./EmoticonPickerPanel";
 import type {
@@ -41,9 +42,6 @@ type DanmuTabProps = {
   liveVoteOptionB: string;
   liveVoteDuration: number;
   liveVoteSelectedTemplateId: number | null;
-  silentUserIds: number[];
-  blackUserIds: number[];
-  roomAdminUserIds: number[];
   onChangeDanmuText: React.Dispatch<React.SetStateAction<string>>;
   onRefreshLiveVoteData: () => Promise<void>;
   onApplyLiveVoteTemplate: (templateId: number) => void;
@@ -55,10 +53,6 @@ type DanmuTabProps = {
   onCreateLiveVote: () => Promise<void>;
   onTerminateLiveVote: (interactionId: number) => Promise<void>;
   onSendDanmu: (event: React.FormEvent) => Promise<void>;
-  onRequestMuteUser: (message: DanmuMsg) => Promise<void>;
-  onRequestBlackUser: (message: DanmuMsg) => Promise<void>;
-  onRequestRoomAdmin: (message: DanmuMsg) => Promise<void>;
-  onRequestUnroomAdmin: (message: DanmuMsg) => Promise<void>;
 };
 
 export function DanmuTab({
@@ -79,9 +73,6 @@ export function DanmuTab({
   liveVoteOptionB,
   liveVoteDuration,
   liveVoteSelectedTemplateId,
-  silentUserIds,
-  blackUserIds,
-  roomAdminUserIds,
   onChangeDanmuText,
   onRefreshLiveVoteData,
   onApplyLiveVoteTemplate,
@@ -93,12 +84,29 @@ export function DanmuTab({
   onCreateLiveVote,
   onTerminateLiveVote,
   onSendDanmu,
-  onRequestMuteUser,
-  onRequestBlackUser,
-  onRequestRoomAdmin,
-  onRequestUnroomAdmin,
 }: DanmuTabProps) {
   const { locale, t } = useI18n();
+  const {
+    state: { liveSilentUserList, liveBlackUserList, liveRoomAdminList },
+    actions: {
+      requestMuteUserByDanmu: onRequestMuteUser,
+      requestBlackUserByDanmu: onRequestBlackUser,
+      requestRoomAdminByDanmu: onRequestRoomAdmin,
+      requestRemoveRoomAdminByDanmu: onRequestUnroomAdmin,
+    },
+  } = useDanmuModeration();
+  const silentUserIds = useMemo(
+    () => (liveSilentUserList?.items || []).map((item) => item.tuid),
+    [liveSilentUserList],
+  );
+  const blackUserIds = useMemo(
+    () => (liveBlackUserList?.items || []).map((item) => item.mid),
+    [liveBlackUserList],
+  );
+  const roomAdminUserIds = useMemo(
+    () => (liveRoomAdminList?.items || []).map((item) => item.uid),
+    [liveRoomAdminList],
+  );
   const [openPanel, setOpenPanel] = useState<"emoticon" | "vote" | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;

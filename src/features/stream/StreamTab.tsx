@@ -28,7 +28,6 @@ import { LinkageStatusPanel } from "./components/LinkageStatusPanel";
 type StreamTabState = {
   child: string;
   children: string[];
-  copiedKey: string | null;
   cover: string;
   coverRenderSrc: string;
   coverAdvice: LiveCoverAdvice | null;
@@ -45,9 +44,6 @@ type StreamTabState = {
   tags: string[];
   title: string;
   roomNews: string;
-  liveReserveTitle: string;
-  liveReserveStartAt: string;
-  liveReserveCreateDynamic: boolean;
   recentAreas: Array<{ parent: string; child: string }>;
   hasUnsavedChanges: boolean;
   hasAttentionStatus: boolean;
@@ -69,14 +65,10 @@ type StreamTabActions = {
   onChangeTagInput: React.Dispatch<React.SetStateAction<string>>;
   onChangeTitle: React.Dispatch<React.SetStateAction<string>>;
   onChangeRoomNews: React.Dispatch<React.SetStateAction<string>>;
-  onChangeLiveReserveTitle: React.Dispatch<React.SetStateAction<string>>;
-  onChangeLiveReserveStartAt: React.Dispatch<React.SetStateAction<string>>;
-  onChangeLiveReserveCreateDynamic: React.Dispatch<React.SetStateAction<boolean>>;
   onAddTag: () => void;
   onSelectCoverFile: (file: File | null) => Promise<void>;
   onSelectHistoryCover: (coverUrl: string, assetUrl?: string) => void;
   onRemoveTag: (tag: string) => void;
-  onCopyToClipboard: (text: string, type: string) => Promise<void>;
   onStartLive: () => Promise<void>;
   onStopLive: () => Promise<void>;
   onApplyRecentArea: (parent: string, child: string) => void;
@@ -84,7 +76,6 @@ type StreamTabActions = {
   onSubmitCover: () => Promise<void>;
   onSubmitTitle: (event: React.FormEvent) => Promise<void>;
   onSubmitRoomNews: (event: React.FormEvent) => Promise<void>;
-  onSubmitLiveReserve: (event: React.FormEvent) => Promise<void>;
 };
 
 type StreamTabProps = {
@@ -129,7 +120,6 @@ export function StreamTab({ state, actions }: StreamTabProps) {
   const {
     child,
     children,
-    copiedKey,
     cover,
     coverRenderSrc,
     coverAdvice,
@@ -146,9 +136,6 @@ export function StreamTab({ state, actions }: StreamTabProps) {
     tags,
     title,
     roomNews,
-    liveReserveTitle,
-    liveReserveStartAt,
-    liveReserveCreateDynamic,
     recentAreas,
     hasUnsavedChanges,
     hasAttentionStatus,
@@ -164,14 +151,10 @@ export function StreamTab({ state, actions }: StreamTabProps) {
     onChangeTagInput,
     onChangeTitle,
     onChangeRoomNews,
-    onChangeLiveReserveTitle,
-    onChangeLiveReserveStartAt,
-    onChangeLiveReserveCreateDynamic,
     onAddTag,
     onSelectCoverFile,
     onSelectHistoryCover,
     onRemoveTag,
-    onCopyToClipboard,
     onStartLive,
     onStopLive,
     onApplyRecentArea,
@@ -179,7 +162,6 @@ export function StreamTab({ state, actions }: StreamTabProps) {
     onSubmitCover,
     onSubmitTitle,
     onSubmitRoomNews,
-    onSubmitLiveReserve,
   } = actions;
   const liveSessionState = resolveSessionLiveState(session);
   const isLive = liveSessionState.isLive;
@@ -268,13 +250,7 @@ export function StreamTab({ state, actions }: StreamTabProps) {
               <div className="h-px bg-white/5" />
 
               <LiveReservePanel
-                liveReserveTitle={liveReserveTitle}
-                liveReserveStartAt={liveReserveStartAt}
-                liveReserveCreateDynamic={liveReserveCreateDynamic}
-                onChangeLiveReserveTitle={onChangeLiveReserveTitle}
-                onChangeLiveReserveStartAt={onChangeLiveReserveStartAt}
-                onChangeLiveReserveCreateDynamic={onChangeLiveReserveCreateDynamic}
-                onSubmitLiveReserve={onSubmitLiveReserve}
+                currentUid={session?.uid ? String(session.uid) : null}
               />
 
               <div className="h-px bg-white/5" />
@@ -344,11 +320,7 @@ export function StreamTab({ state, actions }: StreamTabProps) {
                   {statusHint}
                 </p>
                 
-                <StreamEndpointsPanel
-                  rtmp={rtmp}
-                  copiedKey={copiedKey}
-                  onCopyToClipboard={onCopyToClipboard}
-                />
+                <StreamEndpointsPanel rtmp={rtmp} />
                 
                 {(hasUnsavedChanges || hasAttentionStatus) && (
                   <div className="mt-3.5 w-full max-w-sm rounded-lg border border-white/8 bg-white/2.5 p-3 text-left">

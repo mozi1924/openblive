@@ -1,5 +1,6 @@
 import { PanelTop, RefreshCw, Shield, Trash2, Users } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useDanmuModeration } from "../../features/danmu/DanmuModerationContext";
 import type { ActiveTab } from "../../types/studio";
 
 type HeaderBarProps = {
@@ -14,11 +15,9 @@ type HeaderBarProps = {
   danmuCount: number;
   danmuOverlayVisible: boolean;
   liveOnlineRankPanelOpen: boolean;
-  userManagePanelOpen: boolean;
   onShowDanmuOverlay: () => Promise<void>;
   onHideDanmuOverlay: () => Promise<void>;
   onToggleLiveOnlineRankPanel: () => void;
-  onToggleUserManagePanel: () => void;
   onClearDanmus: () => void;
 };
 
@@ -34,14 +33,17 @@ export function HeaderBar({
   danmuCount,
   danmuOverlayVisible,
   liveOnlineRankPanelOpen,
-  userManagePanelOpen,
   onShowDanmuOverlay,
   onHideDanmuOverlay,
   onToggleLiveOnlineRankPanel,
-  onToggleUserManagePanel,
   onClearDanmus,
 }: HeaderBarProps) {
   const { t, tf } = useI18n();
+  const {
+    showUserManagePanel: userManagePanelOpen,
+    toggleUserManagePanel: onToggleUserManagePanel,
+    closeUserManagePanel,
+  } = useDanmuModeration();
   const title = t(`ui.header.title.${activeTab}`);
   const description = t(`ui.header.desc.${activeTab}`);
   const showAccountRefresh = activeTab === "account";
@@ -76,7 +78,10 @@ export function HeaderBar({
 
           <div data-tauri-drag-region="false" className="no-drag flex shrink-0 items-center gap-2">
             <button
-              onClick={onToggleLiveOnlineRankPanel}
+              onClick={() => {
+                closeUserManagePanel();
+                onToggleLiveOnlineRankPanel();
+              }}
               className={`flex items-center space-x-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
                 liveOnlineRankPanelOpen
                   ? "border border-bili-blue/30 bg-bili-blue/15 text-bili-blue"
