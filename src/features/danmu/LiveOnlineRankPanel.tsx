@@ -1,26 +1,26 @@
 import { useEffect } from "react";
 import { RefreshCw, X } from "lucide-react";
+import { useAppShell } from "../../contexts/AppShellContext";
 import { useI18n } from "../../contexts/I18nContext";
-import type { LiveOnlineRankItem } from "../../types/studio";
+import { useDanmuLiveExtras } from "./DanmuLiveExtrasContext";
 import { LiveUserAvatar } from "./LiveUserAvatar";
 
-type LiveOnlineRankPanelProps = {
-  liveOnlineRankLoading: boolean;
-  liveOnlineRankItems: LiveOnlineRankItem[];
-  onlineAudienceCount: number;
-  onRefresh: () => Promise<void>;
-  onClose: () => void;
-};
-
-export function LiveOnlineRankPanel({
-  liveOnlineRankLoading,
-  liveOnlineRankItems,
-  onlineAudienceCount,
-  onRefresh,
-  onClose,
-}: LiveOnlineRankPanelProps) {
+export function LiveOnlineRankPanel() {
   const { t, tf } = useI18n();
+  const { activeTab } = useAppShell();
+  const {
+    showLiveOnlineRankPanel,
+    closeLiveOnlineRankPanel: onClose,
+    state: { liveOnlineRankLoading, liveOnlineRankData },
+    actions: { loadLiveOnlineRank },
+  } = useDanmuLiveExtras();
+
+  const visible = activeTab === "danmu" && showLiveOnlineRankPanel;
+
   useEffect(() => {
+    if (!visible) {
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -28,7 +28,14 @@ export function LiveOnlineRankPanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, visible]);
+
+  if (!visible) {
+    return null;
+  }
+
+  const liveOnlineRankItems = liveOnlineRankData?.online_rank_items || [];
+  const onlineAudienceCount = liveOnlineRankData?.online_num || 0;
 
   return (
     <div
@@ -50,7 +57,7 @@ export function LiveOnlineRankPanel({
             </span>
             <button
               type="button"
-              onClick={() => void onRefresh()}
+              onClick={() => void loadLiveOnlineRank()}
               disabled={liveOnlineRankLoading}
               className="flex items-center gap-1 rounded-xl border border-white/8 bg-white/5 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 transition-all hover:border-white/15 hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >

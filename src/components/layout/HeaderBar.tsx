@@ -1,5 +1,6 @@
 import { PanelTop, RefreshCw, Shield, Trash2, Users } from "lucide-react";
 import { useI18n } from "../../contexts/I18nContext";
+import { useDanmuLiveExtras } from "../../features/danmu/DanmuLiveExtrasContext";
 import { useDanmuModeration } from "../../features/danmu/DanmuModerationContext";
 import type { ActiveTab } from "../../types/studio";
 
@@ -14,10 +15,8 @@ type HeaderBarProps = {
   dashboardRefreshing?: boolean;
   danmuCount: number;
   danmuOverlayVisible: boolean;
-  liveOnlineRankPanelOpen: boolean;
   onShowDanmuOverlay: () => Promise<void>;
   onHideDanmuOverlay: () => Promise<void>;
-  onToggleLiveOnlineRankPanel: () => void;
   onClearDanmus: () => void;
 };
 
@@ -32,13 +31,16 @@ export function HeaderBar({
   dashboardRefreshing = false,
   danmuCount,
   danmuOverlayVisible,
-  liveOnlineRankPanelOpen,
   onShowDanmuOverlay,
   onHideDanmuOverlay,
-  onToggleLiveOnlineRankPanel,
   onClearDanmus,
 }: HeaderBarProps) {
   const { t, tf } = useI18n();
+  const {
+    showLiveOnlineRankPanel: liveOnlineRankPanelOpen,
+    toggleLiveOnlineRankPanel: onToggleLiveOnlineRankPanel,
+    closeLiveOnlineRankPanel,
+  } = useDanmuLiveExtras();
   const {
     showUserManagePanel: userManagePanelOpen,
     toggleUserManagePanel: onToggleUserManagePanel,
@@ -94,7 +96,10 @@ export function HeaderBar({
             </button>
 
             <button
-              onClick={onToggleUserManagePanel}
+              onClick={() => {
+                closeLiveOnlineRankPanel();
+                onToggleUserManagePanel();
+              }}
               className={`flex items-center space-x-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
                 userManagePanelOpen
                   ? "border border-rose-300/30 bg-rose-500/16 text-rose-200"

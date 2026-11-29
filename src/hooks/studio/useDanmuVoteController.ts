@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { studioApi } from "../../services/studioApi";
+import type { ConfirmRequestPayload } from "../../types/confirm";
 import type {
-  LiveEmoticonPackage,
   LiveOnlineRankData,
   LiveVoteInfo,
   LiveVotePanelData,
 } from "../../types/studio";
-import { createLiveEmoticonIndex } from "../../utils/danmu";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
 import {
   DEFAULT_LIVE_VOTE_DURATION,
@@ -18,18 +17,11 @@ import {
 
 const LIVE_VOTE_SYNC_DEBOUNCE_MS = 800;
 
-type RequestConfirmPayload = {
-  title: string;
-  description: string;
-  confirmText: string;
-  tone: "primary" | "danger";
-};
-
 type UseDanmuVoteControllerParams = {
   activeUidRef: MutableRefObject<string | null>;
   localeSetting: LocaleSetting;
   append: (line: string) => void;
-  requestConfirm: (payload: RequestConfirmPayload) => Promise<boolean>;
+  requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
 };
 
 export function useDanmuVoteController({
@@ -38,8 +30,6 @@ export function useDanmuVoteController({
   append,
   requestConfirm,
 }: UseDanmuVoteControllerParams) {
-  const [liveEmoticonPackages, setLiveEmoticonPackages] = useState<LiveEmoticonPackage[]>([]);
-  const [liveEmoticonsLoading, setLiveEmoticonsLoading] = useState(false);
   const [liveVotePanel, setLiveVotePanel] = useState<LiveVotePanelData | null>(null);
   const [liveVoteHistory, setLiveVoteHistory] = useState<LiveVoteInfo[]>([]);
   const [liveOnlineRankData, setLiveOnlineRankData] = useState<LiveOnlineRankData | null>(null);
@@ -56,11 +46,6 @@ export function useDanmuVoteController({
   );
 
   const liveVoteSyncTimerRef = useRef<number | null>(null);
-
-  const liveEmoticonMap = useMemo(
-    () => createLiveEmoticonIndex(liveEmoticonPackages),
-    [liveEmoticonPackages],
-  );
 
   const resetLiveVoteDraft = useCallback(() => {
     setLiveVoteSelectedTemplateId(null);
@@ -80,47 +65,6 @@ export function useDanmuVoteController({
     setLiveVoteTerminating(false);
     resetLiveVoteDraft();
   }, [resetLiveVoteDraft]);
-
-  const clearDanmuAssetsAndVoteState = useCallback(() => {
-    setLiveEmoticonPackages([]);
-    setLiveEmoticonsLoading(false);
-    clearLiveVoteState();
-  }, [clearLiveVoteState]);
-
-  const loadLiveEmoticons = useCallback(async () => {
-    const requestUid = activeUidRef.current;
-    setLiveEmoticonsLoading(true);
-    try {
-      const res = await studioApi.getLiveEmoticons();
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      if (res.code === 0 && res.data) {
-        setLiveEmoticonPackages(res.data);
-      } else {
-        setLiveEmoticonPackages([]);
-        append(
-          tf(localeSetting, "ui.ctrl.danmu_emoticon_load_failed", {
-            msg: resolveBackendMessage(res.msg, localeSetting),
-          }),
-        );
-      }
-    } catch (error) {
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      setLiveEmoticonPackages([]);
-      append(
-        tf(localeSetting, "ui.ctrl.danmu_emoticon_load_failed", {
-          msg: resolveBackendMessage(String(error), localeSetting),
-        }),
-      );
-    } finally {
-      if (requestUid === activeUidRef.current) {
-        setLiveEmoticonsLoading(false);
-      }
-    }
-  }, [activeUidRef, append, localeSetting]);
 
   const loadLiveVoteData = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -431,9 +375,6 @@ export function useDanmuVoteController({
 
   return {
     state: {
-      liveEmoticonPackages,
-      liveEmoticonsLoading,
-      liveEmoticonMap,
       liveVotePanel,
       liveVoteHistory,
       liveOnlineRankData,
@@ -450,7 +391,6 @@ export function useDanmuVoteController({
     actions: {
       setLiveOnlineRankData,
       setLiveVoteDuration,
-      loadLiveEmoticons,
       loadLiveVoteData,
       loadLiveOnlineRank,
       applyLiveVoteTemplate,
@@ -461,7 +401,6 @@ export function useDanmuVoteController({
       createLiveVote,
       terminateLiveVote,
       clearLiveVoteState,
-      clearDanmuAssetsAndVoteState,
       scheduleLiveVoteSync,
       clearLiveVoteSyncTimer,
     },

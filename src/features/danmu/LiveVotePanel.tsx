@@ -1,31 +1,12 @@
 import { useEffect, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { RefObject } from "react";
 import { useLocale } from "../../contexts/I18nContext";
-import type { LiveVoteInfo, LiveVotePanelData } from "../../types/studio";
+import { useDanmuLiveExtras } from "./DanmuLiveExtrasContext";
 import type { LocaleSetting } from "../../utils/i18n";
 import { t, tf } from "../../utils/i18n";
 
 type LiveVotePanelProps = {
   panelRef: RefObject<HTMLDivElement | null>;
-  liveVotePanel: LiveVotePanelData | null;
-  liveVoteHistory: LiveVoteInfo[];
-  liveVoteLoading: boolean;
-  liveVoteSubmitting: boolean;
-  liveVoteTerminating: boolean;
-  liveVoteQuestion: string;
-  liveVoteOptionA: string;
-  liveVoteOptionB: string;
-  liveVoteDuration: number;
-  liveVoteSelectedTemplateId: number | null;
-  onRefreshLiveVoteData: () => Promise<void>;
-  onApplyLiveVoteTemplate: (templateId: number) => void;
-  onClearLiveVoteDraft: () => void;
-  onChangeLiveVoteQuestion: (value: string) => void;
-  onChangeLiveVoteOptionA: (value: string) => void;
-  onChangeLiveVoteOptionB: (value: string) => void;
-  onChangeLiveVoteDuration: Dispatch<SetStateAction<number>>;
-  onCreateLiveVote: () => Promise<void>;
-  onTerminateLiveVote: (interactionId: number) => Promise<void>;
 };
 
 const LIVE_VOTE_DURATION_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -82,29 +63,34 @@ const alignedInputClassName =
 const alignedSelectClassName =
   "h-11 w-full appearance-none rounded-xl border border-white/8 bg-gradient-to-br from-[#0b111c] to-[#090b0f] px-3.5 text-xs text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all hover:border-white/12 focus:border-bili-blue/40 focus:outline-none";
 
-export function LiveVotePanel({
-  panelRef,
-  liveVotePanel,
-  liveVoteHistory,
-  liveVoteLoading,
-  liveVoteSubmitting,
-  liveVoteTerminating,
-  liveVoteQuestion,
-  liveVoteOptionA,
-  liveVoteOptionB,
-  liveVoteDuration,
-  liveVoteSelectedTemplateId,
-  onRefreshLiveVoteData,
-  onApplyLiveVoteTemplate,
-  onClearLiveVoteDraft,
-  onChangeLiveVoteQuestion,
-  onChangeLiveVoteOptionA,
-  onChangeLiveVoteOptionB,
-  onChangeLiveVoteDuration,
-  onCreateLiveVote,
-  onTerminateLiveVote,
-}: LiveVotePanelProps) {
+export function LiveVotePanel({ panelRef }: LiveVotePanelProps) {
   const locale = useLocale();
+  const {
+    state: {
+      liveVotePanel,
+      liveVoteHistory,
+      liveVoteLoading,
+      liveVoteSubmitting,
+      liveVoteTerminating,
+      liveVoteQuestion,
+      liveVoteOptionA,
+      liveVoteOptionB,
+      liveVoteDuration,
+      liveVoteSelectedTemplateId,
+    },
+    actions: {
+      loadLiveVoteData,
+      applyLiveVoteTemplate: onApplyLiveVoteTemplate,
+      clearLiveVoteDraft: onClearLiveVoteDraft,
+      setLiveVoteQuestion: onChangeLiveVoteQuestion,
+      setLiveVoteOptionA: onChangeLiveVoteOptionA,
+      setLiveVoteOptionB: onChangeLiveVoteOptionB,
+      setLiveVoteDuration: onChangeLiveVoteDuration,
+      createLiveVote: onCreateLiveVote,
+      terminateLiveVote: onTerminateLiveVote,
+    },
+  } = useDanmuLiveExtras();
+  const onRefreshLiveVoteData = () => loadLiveVoteData();
   const activeVote = liveVotePanel?.vote_info ?? null;
   const hasActiveVote = isManageableVoteStatus(activeVote?.status ?? 0);
   const [remainingVoteMs, setRemainingVoteMs] = useState<number | null>(null);

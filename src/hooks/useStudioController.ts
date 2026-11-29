@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAppShell } from "../contexts/AppShellContext";
+import { useConfirmDialog } from "../contexts/ConfirmDialogContext";
+import { useTopNotice } from "../contexts/TopNoticeContext";
 import { studioApi } from "../services/studioApi";
 import type {
   DanmuMsg,
@@ -7,29 +10,24 @@ import type {
   StreamInfo,
   User,
 } from "../types/studio";
-import { resolveBackendMessage, t, tf } from "../utils/i18n";
+import { t, tf } from "../utils/i18n";
 import { resolveSessionLiveState } from "../utils/liveStatus";
 import { clearLiveStreamInfoCache, readLiveStreamInfoCache } from "../utils/liveStreamCache";
-import { useWindowDrag } from "./useWindowDrag";
 import {
-  buildSectionStatus,
   defaultProfileState,
-  normalizeCoverValue,
   normalizeProfileState,
   tagsToKey,
-  unsavedLabelMap,
   type RecentArea,
 } from "./studio/controllerHelpers";
-import { useDanmuVoteController } from "./studio/useDanmuVoteController";
-import { useStudioControllerEffects } from "./studio/useStudioControllerEffects";
 import { useAccountController } from "./studio/useAccountController";
-import { useLiveInteractionActions } from "./studio/useLiveInteractionActions";
-import { useDanmuMessageFeed } from "./studio/useDanmuMessageFeed";
 import { useAppConfigController } from "./studio/useAppConfigController";
+import { useDanmuMessageFeed } from "./studio/useDanmuMessageFeed";
 import { useLiveCoverController } from "./studio/useLiveCoverController";
-import { useAppShell } from "../contexts/AppShellContext";
-import { useConfirmDialog } from "../contexts/ConfirmDialogContext";
-import { useTopNotice } from "../contexts/TopNoticeContext";
+import { useLiveEmoticons } from "./studio/useLiveEmoticons";
+import { useLiveInteractionActions } from "./studio/useLiveInteractionActions";
+import { useLiveRoomMetaController } from "./studio/useLiveRoomMetaController";
+import { useStudioControllerEffects } from "./studio/useStudioControllerEffects";
+import { useWindowDrag } from "./useWindowDrag";
 
 export function useStudioController() {
   const {
@@ -40,7 +38,6 @@ export function useStudioController() {
     closeLogs,
     revealMainWindowForAction,
   } = useAppShell();
-  const [showLiveOnlineRankPanel, setShowLiveOnlineRankPanel] = useState(false);
   const { pushTopNotice } = useTopNotice();
   const { requestConfirm, requestAlert } = useConfirmDialog();
 
@@ -54,13 +51,9 @@ export function useStudioController() {
   const [accounts, setAccounts] = useState<User[]>([]);
 
   const [title, setTitle] = useState(t("auto", "ui.ctrl.default_title"));
-  const [roomNews, setRoomNews] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [tagAuditStatusMap, setTagAuditStatusMap] = useState<Record<string, number>>({});
   const [tagInput, setTagInput] = useState("");
-  const [partitions, setPartitions] = useState<Record<string, string[]>>({});
-  const [parent, setParent] = useState("");
-  const [child, setChild] = useState("");
   const [rtmp, setRtmp] = useState<StreamInfo | null>(null);
 
   const [danmuText, setDanmuText] = useState("");
@@ -84,17 +77,13 @@ export function useStudioController() {
   const titleDirtyRef = useRef(false);
   const areaDirtyRef = useRef(false);
   const tagsDirtyRef = useRef(false);
-  const roomNewsDirtyRef = useRef(false);
   const activeUidRef = useRef<string | null>(null);
   const currentUserRef = useRef<User | null>(null);
-  const parentRef = useRef("");
-  const childRef = useRef("");
   const syncStatusCacheHintRef = useRef("");
   const pendingLiveFlowHintSkipRef = useRef<"start" | "stop" | null>(null);
   const tagAuditBootstrapKeyRef = useRef("");
   const tagReviewBootstrapKeyRef = useRef("");
 
-  const children = useMemo(() => partitions[parent] || [], [parent, partitions]);
   useWindowDrag(sidebarDragRef, headerDragRef);
 
   const append = useCallback((line: string) => {
@@ -178,163 +167,65 @@ export function useStudioController() {
     },
   } = coverController;
 
-  const danmuVoteController = useDanmuVoteController({
-    activeUidRef,
+  const roomMetaController = useLiveRoomMetaController({
     localeSetting,
     append,
-    requestConfirm,
+    pushTopNotice,
+    activeUidRef,
+    areaDirtyRef,
+    setCurrentUser,
+    cover,
+    pendingCoverUpload,
+    title,
+    tags,
+    tagAuditStatusMap,
+    profileState,
   });
   const {
     state: {
-      liveEmoticonPackages,
-      liveEmoticonsLoading,
-      liveEmoticonMap,
-      liveVotePanel,
-      liveVoteHistory,
-      liveOnlineRankData,
-      liveOnlineRankLoading,
-      liveVoteLoading,
-      liveVoteSubmitting,
-      liveVoteTerminating,
-      liveVoteQuestion,
-      liveVoteOptionA,
-      liveVoteOptionB,
-      liveVoteDuration,
-      liveVoteSelectedTemplateId,
+      roomNews,
+      partitions,
+      parent,
+      child,
+      children,
+      dirtyStatus,
+      hasUnsavedChanges,
+      unsavedItems,
+      sectionStatus,
+      hasAttentionStatus,
+      hasPendingReviewOption,
+      needsTagAuditBootstrap,
+      needsTagReviewBootstrap,
     },
+    refs: { roomNewsDirtyRef },
     actions: {
-      setLiveOnlineRankData,
-      setLiveVoteDuration,
-      loadLiveEmoticons,
-      loadLiveVoteData,
-      loadLiveOnlineRank,
-      applyLiveVoteTemplate,
-      clearLiveVoteDraft: resetLiveVoteDraft,
-      setLiveVoteQuestion: updateLiveVoteQuestion,
-      setLiveVoteOptionA: updateLiveVoteOptionA,
-      setLiveVoteOptionB: updateLiveVoteOptionB,
-      createLiveVote,
-      terminateLiveVote,
-      clearLiveVoteState,
-      clearDanmuAssetsAndVoteState,
-      scheduleLiveVoteSync,
-      clearLiveVoteSyncTimer,
+      setRoomNews,
+      setParent,
+      setChild,
+      loadPartitions,
+      submitRoomNews,
+      changeParent,
+      changeChild,
+      changeRoomNews,
+      resetRoomNews,
     },
-  } = danmuVoteController;
+  } = roomMetaController;
 
-  const dirtyStatus = useMemo(
-    () => {
-      const normalizedCover = normalizeCoverValue(cover);
-      const normalizedSubmittedCover = normalizeCoverValue(profileState.cover.submitted);
-      const normalizedEffectiveCover = normalizeCoverValue(profileState.cover.effective);
-      const trimmedTitle = title.trim();
-      const submittedTitle = profileState.title.submitted.trim();
-      const effectiveTitle = profileState.title.effective.trim();
-      const tagsKey = tagsToKey(tags);
-      const submittedTagsKey = tagsToKey(profileState.tags.submitted);
-      const effectiveTagsKey = tagsToKey(profileState.tags.effective);
-
-      return {
-        cover:
-          Boolean(pendingCoverUpload) ||
-          (normalizedCover !== normalizedSubmittedCover &&
-            (!normalizedEffectiveCover || normalizedCover !== normalizedEffectiveCover)),
-        title:
-          trimmedTitle !== submittedTitle &&
-          (!effectiveTitle || trimmedTitle !== effectiveTitle),
-        area:
-          (parent !== profileState.area.submitted_parent ||
-            child !== profileState.area.submitted_child) &&
-          (!profileState.area.effective_parent ||
-            parent !== profileState.area.effective_parent ||
-            child !== profileState.area.effective_child),
-        tags:
-          tagsKey !== submittedTagsKey &&
-          tagsKey !== effectiveTagsKey,
-      };
-    },
-    [child, cover, parent, pendingCoverUpload, profileState, tags, title],
-  );
-
-  const hasUnsavedChanges = useMemo(() => {
-    return dirtyStatus.cover || dirtyStatus.title || dirtyStatus.area || dirtyStatus.tags;
-  }, [dirtyStatus]);
-
-  const unsavedItems = useMemo(() => {
-    const items: Array<(typeof unsavedLabelMap)[keyof typeof unsavedLabelMap]> = [];
-    if (dirtyStatus.cover) {
-      items.push(unsavedLabelMap.cover);
-    }
-    if (dirtyStatus.title) {
-      items.push(unsavedLabelMap.title);
-    }
-    if (dirtyStatus.area) {
-      items.push(unsavedLabelMap.area);
-    }
-    if (dirtyStatus.tags) {
-      items.push(unsavedLabelMap.tags);
-    }
-    return items.map((key) => t(localeSetting, key));
-  }, [dirtyStatus, localeSetting]);
-
-  const sectionStatus = useMemo(
-    () => ({
-      cover: buildSectionStatus(localeSetting, "cover", dirtyStatus.cover, profileState),
-      title: buildSectionStatus(localeSetting, "title", dirtyStatus.title, profileState),
-      area: buildSectionStatus(localeSetting, "area", dirtyStatus.area, profileState),
-      tags: buildSectionStatus(localeSetting, "tags", dirtyStatus.tags, profileState),
-    }),
-    [dirtyStatus, localeSetting, profileState],
-  );
-
-  const hasAttentionStatus = useMemo(
-    () =>
-      sectionStatus.cover.tone !== "green" ||
-      sectionStatus.title.tone !== "green" ||
-      sectionStatus.area.tone !== "green" ||
-      sectionStatus.tags.tone !== "green",
-    [sectionStatus],
-  );
-  const hasPendingReviewOption = useMemo(
-    () =>
-      profileState.cover.review === "pending" ||
-      profileState.title.review === "pending" ||
-      profileState.area.review === "pending" ||
-      profileState.tags.review === "pending",
-    [profileState],
-  );
-  const needsTagAuditBootstrap = useMemo(
-    () => tags.length > 0 && tags.some((tag) => !(tag in tagAuditStatusMap)),
-    [tagAuditStatusMap, tags],
-  );
-  const needsTagReviewBootstrap = useMemo(
-    () => tags.length > 0 && profileState.tags.review === "unknown",
-    [profileState.tags.review, tags.length],
-  );
+  const emoticonsController = useLiveEmoticons({
+    activeUidRef,
+    localeSetting,
+    append,
+  });
+  const {
+    state: { liveEmoticonPackages, liveEmoticonsLoading, liveEmoticonMap },
+    actions: { loadLiveEmoticons, clearLiveEmoticons },
+  } = emoticonsController;
 
   const hasLiveAuth = Boolean(currentUser?.uid?.trim() && !currentUser?.login_invalid);
 
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
-
-  useEffect(() => {
-    parentRef.current = parent;
-    childRef.current = child;
-  }, [child, parent]);
-
-  useEffect(() => {
-    if (activeTab !== "danmu") {
-      setShowLiveOnlineRankPanel(false);
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (activeTab !== "danmu" || !showLiveOnlineRankPanel || !hasLiveAuth) {
-      return;
-    }
-    void loadLiveOnlineRank({ silent: true });
-  }, [activeTab, hasLiveAuth, loadLiveOnlineRank, showLiveOnlineRankPanel]);
 
   const applyUserDraftValues = useCallback(
     (
@@ -377,7 +268,7 @@ export function useStudioController() {
         setTagInput("");
       }
     },
-    [applyCoverFromUser],
+    [applyCoverFromUser, roomNewsDirtyRef, setChild, setParent, setRoomNews],
   );
 
   const refreshSession = useCallback(async () => {
@@ -411,12 +302,9 @@ export function useStudioController() {
 
   const handleRealtimeDanmuMessage = useCallback(
     (message: DanmuMsg) => {
-      if (message.cmd === "DM_INTERACTION" && message.interaction_event_type === 101) {
-        scheduleLiveVoteSync();
-      }
       append(tf(localeSetting, "ui.ctrl.danmu_event", { cmd: message.type.toUpperCase() }));
     },
-    [append, localeSetting, scheduleLiveVoteSync],
+    [append, localeSetting],
   );
 
   const { danmus, setDanmus } = useDanmuMessageFeed({
@@ -463,7 +351,7 @@ export function useStudioController() {
     setShowFaceModal,
     applyProfileState,
     applyUserDraftValues,
-    clearDanmuAssetsAndVoteState,
+    clearDanmuAssetsAndVoteState: clearLiveEmoticons,
     refreshSession,
     syncTrayMenu,
     requestConfirm,
@@ -482,34 +370,6 @@ export function useStudioController() {
       requestLogout,
     },
   } = accountController;
-
-  const loadPartitions = useCallback(async () => {
-    const res = await studioApi.getPartitions();
-    if (res.code !== 0 || !res.data) {
-      return;
-    }
-
-    setPartitions(res.data);
-    const keys = Object.keys(res.data);
-    if (keys.length > 0) {
-      const latestParent = parentRef.current;
-      const latestChild = childRef.current;
-
-      if (!latestParent) {
-        setParent(keys[0]);
-        setChild((res.data[keys[0]] || [])[0] || "");
-      } else if (!Object.prototype.hasOwnProperty.call(res.data, latestParent)) {
-        setParent(keys[0]);
-        setChild((res.data[keys[0]] || [])[0] || "");
-      } else {
-        const childrenForParent = res.data[latestParent] || [];
-        if (!latestChild || !childrenForParent.includes(latestChild)) {
-          setChild(childrenForParent[0] || "");
-        }
-      }
-    }
-    append(t(localeSetting, "ui.ctrl.partitions_synced"));
-  }, [append, localeSetting]);
 
   const liveInteractionActions = useLiveInteractionActions({
     localeSetting,
@@ -589,51 +449,6 @@ export function useStudioController() {
     return synced;
   }, []);
 
-  const submitRoomNews = useCallback(async (event: React.FormEvent) => {
-    event.preventDefault();
-    const requestUid = activeUidRef.current;
-    if (!requestUid) {
-      return;
-    }
-    if (roomNews.trim().length > 60) {
-      const message = t(localeSetting, "ui.ctrl.room_news_too_long");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
-      return;
-    }
-    try {
-      const res = await studioApi.updateRoomNews(roomNews.trim());
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      if (res.code !== 0) {
-        throw new Error(res.msg || t(localeSetting, "ui.ctrl.room_news_set_failed_default"));
-      }
-      const persistedContent = res.data?.content ?? roomNews.trim();
-      roomNewsDirtyRef.current = false;
-      setRoomNews(persistedContent);
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              last_room_news: persistedContent,
-            }
-          : prev,
-      );
-      const message = t(localeSetting, "ui.ctrl.room_news_set_ok");
-      append(message);
-      pushTopNotice({ text: message, tone: "success" });
-    } catch (error) {
-      if (requestUid !== activeUidRef.current) {
-        return;
-      }
-      const message = resolveBackendMessage(String(error), localeSetting);
-      const line = tf(localeSetting, "ui.ctrl.room_news_set_failed", { msg: message });
-      append(line);
-      pushTopNotice({ text: line, tone: "error" });
-    }
-  }, [activeUidRef, append, localeSetting, pushTopNotice, roomNews]);
-
   useEffect(() => {
     if (!hasLiveAuth || !hasPendingReviewOption) {
       return;
@@ -665,10 +480,9 @@ export function useStudioController() {
     if (hasLiveAuth) {
       return;
     }
-    roomNewsDirtyRef.current = false;
-    setRoomNews("");
+    resetRoomNews();
     resetCoverState();
-  }, [hasLiveAuth, resetCoverState]);
+  }, [hasLiveAuth, resetCoverState, resetRoomNews]);
 
   useEffect(() => {
     if (!hasLiveAuth) {
@@ -712,26 +526,6 @@ export function useStudioController() {
     tags,
   ]);
 
-  const changeParent = useCallback(
-    (newParent: string) => {
-      areaDirtyRef.current = true;
-      setParent(newParent);
-      const subList = partitions[newParent] || [];
-      setChild(subList[0] || "");
-    },
-    [partitions],
-  );
-
-  const changeChild = useCallback((newChild: string) => {
-    areaDirtyRef.current = true;
-    setChild(newChild);
-  }, []);
-
-  const changeRoomNews = useCallback((nextValue: React.SetStateAction<string>) => {
-    roomNewsDirtyRef.current = true;
-    setRoomNews(nextValue);
-  }, []);
-
   useStudioControllerEffects({
     cover,
     title,
@@ -753,12 +547,9 @@ export function useStudioController() {
     loadLinkageStatus,
     currentUserUid: hasLiveAuth ? currentUser?.uid : undefined,
     hasLiveAuth,
-    clearDanmuAssetsAndVoteState,
+    clearDanmuAssetsAndVoteState: clearLiveEmoticons,
     syncLiveRoomProfile: syncLiveRoomProfileResources,
     loadLiveEmoticons,
-    clearLiveVoteState,
-    loadLiveVoteData,
-    loadLiveOnlineRank,
     qrcodeKey,
     qrLoginExpiresAt,
     setQrLoginRemainingSeconds,
@@ -766,7 +557,6 @@ export function useStudioController() {
     pollLogin,
     localeSetting,
     append,
-    clearLiveVoteSyncTimer,
     setSession,
     setRtmp,
     setDanmuListening,
@@ -775,7 +565,6 @@ export function useStudioController() {
     setDanmuOverlayVisible,
     setLogs,
     setLinkageStatus,
-    setLiveOnlineRankData,
     retryStartLive,
     pushTopNotice,
   });
@@ -794,18 +583,6 @@ export function useStudioController() {
       danmus,
       liveEmoticonPackages,
       liveEmoticonsLoading,
-      liveVotePanel,
-      liveVoteHistory,
-      liveOnlineRankData,
-      liveOnlineRankLoading,
-      liveVoteLoading,
-      liveVoteSubmitting,
-      liveVoteTerminating,
-      liveVoteQuestion,
-      liveVoteOptionA,
-      liveVoteOptionB,
-      liveVoteDuration,
-      liveVoteSelectedTemplateId,
       faceQr,
       faceQrContent,
       logs,
@@ -825,7 +602,6 @@ export function useStudioController() {
       qrLoginTimedOut,
       rtmp,
       session,
-      showLiveOnlineRankPanel,
       showFaceModal,
       showLogs,
       savingConfig,
@@ -861,14 +637,9 @@ export function useStudioController() {
       pollLogin,
       refreshCurrentUser,
       retryStartLive,
-      toggleLiveOnlineRankPanel: () => {
-        setShowLiveOnlineRankPanel((prev) => !prev);
-      },
-      closeLiveOnlineRankPanel: () => setShowLiveOnlineRankPanel(false),
       setActiveTab,
       setChild: changeChild,
       setDanmuText,
-      setLiveVoteDuration,
       updateAppConfig,
       generateHttpUserAgent,
       updateLocaleConfig,
@@ -884,15 +655,6 @@ export function useStudioController() {
       selectHistoryCover,
       submitCover,
       refreshLiveTags,
-      refreshLiveVoteData: () => loadLiveVoteData(),
-      refreshLiveOnlineRank: () => loadLiveOnlineRank(),
-      applyLiveVoteTemplate,
-      clearLiveVoteDraft: resetLiveVoteDraft,
-      setLiveVoteQuestion: updateLiveVoteQuestion,
-      setLiveVoteOptionA: updateLiveVoteOptionA,
-      setLiveVoteOptionB: updateLiveVoteOptionB,
-      createLiveVote,
-      terminateLiveVote,
       startDanmu,
       startLive,
       applyRecentArea,

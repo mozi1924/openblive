@@ -16,8 +16,6 @@ import type {
   AppConfig,
   DanmuMsg,
   LiveEmoticonPackage,
-  LiveVoteInfo,
-  LiveVotePanelData,
   User,
 } from "../../types/studio";
 import { isSelfMessage, shouldFilterDanmuMessage } from "../../utils/danmu";
@@ -32,26 +30,7 @@ type DanmuTabProps = {
   danmus: DanmuMsg[];
   liveEmoticonPackages: LiveEmoticonPackage[];
   liveEmoticonsLoading: boolean;
-  liveVotePanel: LiveVotePanelData | null;
-  liveVoteHistory: LiveVoteInfo[];
-  liveVoteLoading: boolean;
-  liveVoteSubmitting: boolean;
-  liveVoteTerminating: boolean;
-  liveVoteQuestion: string;
-  liveVoteOptionA: string;
-  liveVoteOptionB: string;
-  liveVoteDuration: number;
-  liveVoteSelectedTemplateId: number | null;
   onChangeDanmuText: React.Dispatch<React.SetStateAction<string>>;
-  onRefreshLiveVoteData: () => Promise<void>;
-  onApplyLiveVoteTemplate: (templateId: number) => void;
-  onClearLiveVoteDraft: () => void;
-  onChangeLiveVoteQuestion: (value: string) => void;
-  onChangeLiveVoteOptionA: (value: string) => void;
-  onChangeLiveVoteOptionB: (value: string) => void;
-  onChangeLiveVoteDuration: React.Dispatch<React.SetStateAction<number>>;
-  onCreateLiveVote: () => Promise<void>;
-  onTerminateLiveVote: (interactionId: number) => Promise<void>;
   onSendDanmu: (event: React.FormEvent) => Promise<void>;
 };
 
@@ -63,26 +42,7 @@ export function DanmuTab({
   danmus,
   liveEmoticonPackages,
   liveEmoticonsLoading,
-  liveVotePanel,
-  liveVoteHistory,
-  liveVoteLoading,
-  liveVoteSubmitting,
-  liveVoteTerminating,
-  liveVoteQuestion,
-  liveVoteOptionA,
-  liveVoteOptionB,
-  liveVoteDuration,
-  liveVoteSelectedTemplateId,
   onChangeDanmuText,
-  onRefreshLiveVoteData,
-  onApplyLiveVoteTemplate,
-  onClearLiveVoteDraft,
-  onChangeLiveVoteQuestion,
-  onChangeLiveVoteOptionA,
-  onChangeLiveVoteOptionB,
-  onChangeLiveVoteDuration,
-  onCreateLiveVote,
-  onTerminateLiveVote,
   onSendDanmu,
 }: DanmuTabProps) {
   const { locale, t } = useI18n();
@@ -413,30 +373,7 @@ export function DanmuTab({
             />
           )}
 
-          {openPanel === "vote" ? (
-            <LiveVotePanel
-              panelRef={floatingPanelRef}
-              liveVotePanel={liveVotePanel}
-              liveVoteHistory={liveVoteHistory}
-              liveVoteLoading={liveVoteLoading}
-              liveVoteSubmitting={liveVoteSubmitting}
-              liveVoteTerminating={liveVoteTerminating}
-              liveVoteQuestion={liveVoteQuestion}
-              liveVoteOptionA={liveVoteOptionA}
-              liveVoteOptionB={liveVoteOptionB}
-              liveVoteDuration={liveVoteDuration}
-              liveVoteSelectedTemplateId={liveVoteSelectedTemplateId}
-              onRefreshLiveVoteData={onRefreshLiveVoteData}
-              onApplyLiveVoteTemplate={onApplyLiveVoteTemplate}
-              onClearLiveVoteDraft={onClearLiveVoteDraft}
-              onChangeLiveVoteQuestion={onChangeLiveVoteQuestion}
-              onChangeLiveVoteOptionA={onChangeLiveVoteOptionA}
-              onChangeLiveVoteOptionB={onChangeLiveVoteOptionB}
-              onChangeLiveVoteDuration={onChangeLiveVoteDuration}
-              onCreateLiveVote={onCreateLiveVote}
-              onTerminateLiveVote={onTerminateLiveVote}
-            />
-          ) : null}
+          {openPanel === "vote" ? <LiveVotePanel panelRef={floatingPanelRef} /> : null}
 
           <form
             onSubmit={(event) => {

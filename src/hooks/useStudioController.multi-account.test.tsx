@@ -1,6 +1,7 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import type { FormEvent } from "react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { useEffect, type FormEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DanmuLiveExtrasProvider } from "../features/danmu/DanmuLiveExtrasContext";
 import { useStudioController } from "./useStudioController";
 import { defaultProfileState } from "./studio/controllerHelpers";
 import type { LiveRoomProfile, Resp, User } from "../types/studio";
@@ -409,6 +410,31 @@ describe("useStudioController multi-account regressions", () => {
     await waitFor(() => expect(result.current.state.currentUser?.uid).toBe("2"));
   });
 
+  const renderStudioWithLiveExtras = () => {
+    const result: { current: ReturnType<typeof useStudioController> } = {
+      current: undefined as unknown as ReturnType<typeof useStudioController>,
+    };
+    function Harness() {
+      const controller = useStudioController();
+      const hasLiveAuth = Boolean(
+        controller.state.currentUser?.uid?.trim() && !controller.state.currentUser?.login_invalid,
+      );
+      useEffect(() => {
+        result.current = controller;
+      }, [controller]);
+      return (
+        <DanmuLiveExtrasProvider
+          currentUserUid={hasLiveAuth ? controller.state.currentUser?.uid : undefined}
+          hasLiveAuth={hasLiveAuth}
+        >
+          {null}
+        </DanmuLiveExtrasProvider>
+      );
+    }
+    render(<Harness />);
+    return { result };
+  };
+
   it("treats login-invalid current user as unauthenticated for live control polling", async () => {
     const invalidUser = {
       ...makeUser("1", "A", "A-old"),
@@ -420,7 +446,7 @@ describe("useStudioController multi-account regressions", () => {
       ok({ list: [invalidUser], current_uid: invalidUser.uid }),
     );
 
-    const { result } = renderHook(() => useStudioController());
+    const { result } = renderStudioWithLiveExtras();
     await waitFor(() => expect(result.current.state.currentUser?.login_invalid).toBe(true));
     await act(async () => {
       await flush();
@@ -448,7 +474,7 @@ describe("useStudioController multi-account regressions", () => {
       }),
     );
 
-    const { result } = renderHook(() => useStudioController());
+    const { result } = renderStudioWithLiveExtras();
     await waitFor(() => expect(result.current.state.currentUser?.uid).toBe("1"));
     await act(async () => {
       await flush();

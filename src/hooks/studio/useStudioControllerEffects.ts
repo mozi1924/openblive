@@ -34,9 +34,6 @@ type UseStudioControllerEffectsParams = {
   clearDanmuAssetsAndVoteState: () => void;
   syncLiveRoomProfile: (forceAllDrafts?: boolean) => Promise<unknown>;
   loadLiveEmoticons: () => Promise<void>;
-  clearLiveVoteState: () => void;
-  loadLiveVoteData: (options?: { silent?: boolean }) => Promise<void>;
-  loadLiveOnlineRank: (options?: { silent?: boolean }) => Promise<void>;
   qrcodeKey: string;
   qrLoginExpiresAt: number | null;
   setQrLoginRemainingSeconds: Dispatch<SetStateAction<number>>;
@@ -44,7 +41,6 @@ type UseStudioControllerEffectsParams = {
   pollLogin: (silent?: boolean) => Promise<void>;
   localeSetting: LocaleSetting;
   append: (line: string) => void;
-  clearLiveVoteSyncTimer: () => void;
   setSession: Dispatch<SetStateAction<Session | null>>;
   setRtmp: Dispatch<SetStateAction<import("../../types/studio").StreamInfo | null>>;
   setDanmuListening: Dispatch<SetStateAction<boolean>>;
@@ -52,7 +48,6 @@ type UseStudioControllerEffectsParams = {
   setDanmuOverlayVisible: Dispatch<SetStateAction<boolean>>;
   setLogs: Dispatch<SetStateAction<string[]>>;
   setLinkageStatus: Dispatch<SetStateAction<import("../../types/studio").LinkageStatus | null>>;
-  setLiveOnlineRankData: Dispatch<SetStateAction<import("../../types/studio").LiveOnlineRankData | null>>;
   pendingLiveFlowHintSkipRef: MutableRefObject<"start" | "stop" | null>;
   retryStartLive?: () => Promise<void>;
   pushTopNotice?: (payload: { text: string; tone: TopNoticeTone }) => void;
@@ -84,9 +79,6 @@ export function useStudioControllerEffects({
   clearDanmuAssetsAndVoteState,
   syncLiveRoomProfile,
   loadLiveEmoticons,
-  clearLiveVoteState,
-  loadLiveVoteData,
-  loadLiveOnlineRank,
   qrcodeKey,
   qrLoginExpiresAt,
   setQrLoginRemainingSeconds,
@@ -94,7 +86,6 @@ export function useStudioControllerEffects({
   pollLogin,
   localeSetting,
   append,
-  clearLiveVoteSyncTimer,
   setSession,
   setRtmp,
   setDanmuListening,
@@ -103,7 +94,6 @@ export function useStudioControllerEffects({
   setDanmuOverlayVisible,
   setLogs,
   setLinkageStatus,
-  setLiveOnlineRankData,
   retryStartLive,
   pushTopNotice,
 }: UseStudioControllerEffectsParams) {
@@ -181,21 +171,6 @@ export function useStudioControllerEffects({
   }, [clearDanmuAssetsAndVoteState, currentUserUid, loadLiveEmoticons]);
 
   useEffect(() => {
-    if (!currentUserUid?.trim()) {
-      clearLiveVoteState();
-      return;
-    }
-    void loadLiveVoteData();
-  }, [clearLiveVoteState, currentUserUid, loadLiveVoteData]);
-
-  useEffect(() => {
-    if (!currentUserUid?.trim()) {
-      return;
-    }
-    void loadLiveOnlineRank({ silent: true });
-  }, [currentUserUid, loadLiveOnlineRank]);
-
-  useEffect(() => {
     if (!qrcodeKey || !qrLoginExpiresAt) {
       setQrLoginRemainingSeconds(0);
       return;
@@ -222,12 +197,6 @@ export function useStudioControllerEffects({
       window.clearTimeout(expiryTimer);
     };
   }, [cancelQrcodeLogin, pollLogin, qrcodeKey, qrLoginExpiresAt, setQrLoginRemainingSeconds]);
-
-  useEffect(() => {
-    return () => {
-      clearLiveVoteSyncTimer();
-    };
-  }, [clearLiveVoteSyncTimer]);
 
   useTauriEvent(studioApi.listenStudioState, (event) => {
     switch (event.kind) {
@@ -262,21 +231,6 @@ export function useStudioControllerEffects({
         const linkage = event.data?.linkage_status as any;
         if (linkage) {
           setLinkageStatus(linkage);
-        }
-        const onlineRank = event.data?.online_rank as any;
-        if (onlineRank) {
-          const onlineRankItems = Array.isArray(onlineRank.online_rank_items)
-            ? onlineRank.online_rank_items.map((item: any) => ({
-                user_rank: Number(item.user_rank ?? 0),
-                uid: String(item.uid ?? ""),
-                name: String(item.name ?? ""),
-                face: String(item.face ?? ""),
-              }))
-            : [];
-          setLiveOnlineRankData({
-            online_num: Number(onlineRank.online_num ?? 0),
-            online_rank_items: onlineRankItems,
-          });
         }
         void syncTrayMenu();
         break;

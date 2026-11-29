@@ -6,6 +6,7 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { FaceAuthModal } from "./components/shared/FaceAuthModal";
 import { useSetLocale } from "./contexts/I18nContext";
 import { AccountTab } from "./features/account/AccountTab";
+import { DanmuLiveExtrasProvider } from "./features/danmu/DanmuLiveExtrasContext";
 import { DanmuModerationProvider } from "./features/danmu/DanmuModerationContext";
 import { DanmuTab } from "./features/danmu/DanmuTab";
 import { LiveOnlineRankPanel } from "./features/danmu/LiveOnlineRankPanel";
@@ -29,6 +30,9 @@ function App() {
   const locale = (state.appConfig?.locale || "auto") as LocaleSetting;
   const setLocale = useSetLocale();
   const liveSessionState = resolveSessionLiveState(state.session);
+  const hasLiveAuth = Boolean(
+    state.currentUser?.uid?.trim() && !state.currentUser?.login_invalid,
+  );
   const [dashboardRefreshToken, setDashboardRefreshToken] = useState(0);
   const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
   const [streamSyncing, setStreamSyncing] = useState(false);
@@ -70,46 +74,40 @@ function App() {
   }, []);
 
   return (
-    <DanmuModerationProvider
-      currentUserUid={state.currentUser?.uid}
-      onPanelOpen={actions.closeLiveOnlineRankPanel}
+    <DanmuLiveExtrasProvider
+      currentUserUid={hasLiveAuth ? state.currentUser?.uid : undefined}
+      hasLiveAuth={hasLiveAuth}
     >
-      <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
-        <Sidebar
-          activeTab={state.activeTab}
-          roomId={state.session?.room_id}
-          roomBaseHost={state.appConfig?.host_live_web}
-          liveSessionPhase={liveSessionState.phase}
-          showLogs={state.showLogs}
-          sidebarDragRef={refs.sidebarDragRef}
-          currentUser={state.currentUser}
-          onSelectTab={actions.setActiveTab}
-          onToggleLogs={actions.toggleLogs}
-        />
-
-        <main className="relative flex flex-1 flex-col overflow-hidden">
-          <HeaderBar
+      <DanmuModerationProvider currentUserUid={state.currentUser?.uid}>
+        <div className="flex h-screen w-screen overflow-hidden bg-[#080b10] text-[#eaeef6] select-none">
+          <Sidebar
             activeTab={state.activeTab}
-            headerDragRef={refs.headerDragRef}
-            onRefreshAccounts={handleRefreshAccounts}
-            onSyncStream={handleSyncStream}
-            onRefreshDashboard={handleRefreshDashboard}
-            accountsRefreshing={accountsRefreshing}
-            streamSyncing={streamSyncing}
-            dashboardRefreshing={dashboardRefreshing}
-            danmuCount={state.danmus.length}
-            danmuOverlayVisible={state.danmuOverlayVisible}
-            liveOnlineRankPanelOpen={state.showLiveOnlineRankPanel}
-            onShowDanmuOverlay={actions.showDanmuOverlay}
-            onHideDanmuOverlay={actions.hideDanmuOverlay}
-            onToggleLiveOnlineRankPanel={() => {
-              actions.toggleLiveOnlineRankPanel();
-              if (!state.showLiveOnlineRankPanel) {
-                void actions.refreshLiveOnlineRank();
-              }
-            }}
-            onClearDanmus={actions.clearDanmus}
+            roomId={state.session?.room_id}
+            roomBaseHost={state.appConfig?.host_live_web}
+            liveSessionPhase={liveSessionState.phase}
+            showLogs={state.showLogs}
+            sidebarDragRef={refs.sidebarDragRef}
+            currentUser={state.currentUser}
+            onSelectTab={actions.setActiveTab}
+            onToggleLogs={actions.toggleLogs}
           />
+
+          <main className="relative flex flex-1 flex-col overflow-hidden">
+            <HeaderBar
+              activeTab={state.activeTab}
+              headerDragRef={refs.headerDragRef}
+              onRefreshAccounts={handleRefreshAccounts}
+              onSyncStream={handleSyncStream}
+              onRefreshDashboard={handleRefreshDashboard}
+              accountsRefreshing={accountsRefreshing}
+              streamSyncing={streamSyncing}
+              dashboardRefreshing={dashboardRefreshing}
+              danmuCount={state.danmus.length}
+              danmuOverlayVisible={state.danmuOverlayVisible}
+              onShowDanmuOverlay={actions.showDanmuOverlay}
+              onHideDanmuOverlay={actions.hideDanmuOverlay}
+              onClearDanmus={actions.clearDanmus}
+            />
 
         <div className={`flex-1 ${state.activeTab === "danmu" ? "overflow-hidden flex flex-col" : "overflow-y-auto p-8 app-scrollbar"}`}>
           {state.activeTab === "account" && (
@@ -177,26 +175,7 @@ function App() {
               danmus={state.danmus}
               liveEmoticonPackages={state.liveEmoticonPackages}
               liveEmoticonsLoading={state.liveEmoticonsLoading}
-              liveVotePanel={state.liveVotePanel}
-              liveVoteHistory={state.liveVoteHistory}
-              liveVoteLoading={state.liveVoteLoading}
-              liveVoteSubmitting={state.liveVoteSubmitting}
-              liveVoteTerminating={state.liveVoteTerminating}
-              liveVoteQuestion={state.liveVoteQuestion}
-              liveVoteOptionA={state.liveVoteOptionA}
-              liveVoteOptionB={state.liveVoteOptionB}
-              liveVoteDuration={state.liveVoteDuration}
-              liveVoteSelectedTemplateId={state.liveVoteSelectedTemplateId}
               onChangeDanmuText={actions.setDanmuText}
-              onRefreshLiveVoteData={actions.refreshLiveVoteData}
-              onApplyLiveVoteTemplate={actions.applyLiveVoteTemplate}
-              onClearLiveVoteDraft={actions.clearLiveVoteDraft}
-              onChangeLiveVoteQuestion={actions.setLiveVoteQuestion}
-              onChangeLiveVoteOptionA={actions.setLiveVoteOptionA}
-              onChangeLiveVoteOptionB={actions.setLiveVoteOptionB}
-              onChangeLiveVoteDuration={actions.setLiveVoteDuration}
-              onCreateLiveVote={actions.createLiveVote}
-              onTerminateLiveVote={actions.terminateLiveVote}
               onSendDanmu={actions.submitDanmu}
             />
           )}
@@ -225,29 +204,22 @@ function App() {
           />
         )}
 
-        {state.activeTab === "danmu" && state.showLiveOnlineRankPanel && (
-          <LiveOnlineRankPanel
-            liveOnlineRankLoading={state.liveOnlineRankLoading}
-            liveOnlineRankItems={state.liveOnlineRankData?.online_rank_items || []}
-            onlineAudienceCount={state.liveOnlineRankData?.online_num || 0}
-            onRefresh={actions.refreshLiveOnlineRank}
-            onClose={actions.closeLiveOnlineRankPanel}
+          <LiveOnlineRankPanel />
+
+          <LiveUserManagePanel />
+        </main>
+
+        {state.showFaceModal && (
+          <FaceAuthModal
+            faceQr={state.faceQr}
+            faceQrContent={state.faceQrContent}
+            onClose={actions.closeFaceModal}
+            onRetry={actions.retryStartLive}
           />
         )}
-
-        <LiveUserManagePanel />
-      </main>
-
-      {state.showFaceModal && (
-        <FaceAuthModal
-          faceQr={state.faceQr}
-          faceQrContent={state.faceQrContent}
-          onClose={actions.closeFaceModal}
-          onRetry={actions.retryStartLive}
-        />
-      )}
-    </div>
-    </DanmuModerationProvider>
+      </div>
+      </DanmuModerationProvider>
+    </DanmuLiveExtrasProvider>
   );
 }
 
