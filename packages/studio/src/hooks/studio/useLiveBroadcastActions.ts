@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
 import { studioApi } from "../../services/studioApi";
 import type { ConfirmRequestPayload } from "../../types/confirm";
-import type { ActiveTab, DanmuMsg, StreamInfo, User } from "../../types/studio";
+import type { ActiveTab, DanmuMsg, Session, StreamInfo, User } from "../../types/studio";
 import { createLiveEmoticonIndex, createSelfDanmuMessage } from "../../utils/danmu";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
 import type { AppLogFn } from "../../utils/appLog";
@@ -26,11 +26,13 @@ type UseLiveBroadcastActionsParams = {
   setFaceQr: Dispatch<SetStateAction<string>>;
   setFaceQrContent: Dispatch<SetStateAction<string>>;
   setRtmp: Dispatch<SetStateAction<StreamInfo | null>>;
+  setSession: Dispatch<SetStateAction<Session | null>>;
   setRecentAreas: Dispatch<SetStateAction<RecentArea[]>>;
   setDanmuListening: Dispatch<SetStateAction<boolean>>;
   setDanmus: Dispatch<SetStateAction<DanmuMsg[]>>;
   setDanmuText: Dispatch<SetStateAction<string>>;
   refreshSession: () => Promise<void>;
+  syncTrayMenu: () => Promise<void>;
   loadLinkageStatus: () => Promise<void>;
   pendingLiveFlowHintSkipRef: MutableRefObject<"start" | "stop" | null>;
 };
@@ -55,11 +57,13 @@ export function useLiveBroadcastActions({
   setFaceQr,
   setFaceQrContent,
   setRtmp,
+  setSession,
   setRecentAreas,
   setDanmuListening,
   setDanmus,
   setDanmuText,
   refreshSession,
+  syncTrayMenu,
   loadLinkageStatus,
   pendingLiveFlowHintSkipRef,
 }: UseLiveBroadcastActionsParams) {
@@ -182,7 +186,12 @@ export function useLiveBroadcastActions({
             append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: danmuMsg }), "warn");
           }
         }
-        await Promise.all([refreshSession(), loadLinkageStatus()]);
+        if (flow?.session) {
+          setSession(flow.session);
+          void Promise.all([syncTrayMenu(), loadLinkageStatus()]);
+        } else {
+          await Promise.all([refreshSession(), loadLinkageStatus()]);
+        }
         return;
       }
 
@@ -247,7 +256,9 @@ export function useLiveBroadcastActions({
     setFaceQrContent,
     setRecentAreas,
     setRtmp,
+    setSession,
     setShowFaceModal,
+    syncTrayMenu,
     unsavedItems,
   ]);
 
@@ -297,7 +308,12 @@ export function useLiveBroadcastActions({
       }
       if (res.code === 0) {
         clearLiveStreamInfoCache();
-        await Promise.all([refreshSession(), loadLinkageStatus()]);
+        if (res.data?.session) {
+          setSession(res.data.session);
+          void Promise.all([syncTrayMenu(), loadLinkageStatus()]);
+        } else {
+          await Promise.all([refreshSession(), loadLinkageStatus()]);
+        }
         return;
       }
       setRtmp(null);
@@ -328,6 +344,8 @@ export function useLiveBroadcastActions({
     setActiveTab,
     setDanmuListening,
     setRtmp,
+    setSession,
+    syncTrayMenu,
   ]);
 
   const startDanmu = useCallback(async () => {

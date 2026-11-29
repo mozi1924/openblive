@@ -229,6 +229,7 @@ export type StreamInfo = {
 
 export type LiveFlowResp = {
   stream_info?: StreamInfo | null;
+  session?: Session | null;
   danmu_monitor_started?: boolean;
   danmu_monitor_msg?: string;
   live_stopped?: boolean;

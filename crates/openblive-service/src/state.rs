@@ -27,6 +27,9 @@ pub struct RuntimeState {
     pub app_logs: Vec<String>,
     pub config: PersistConfig,
     pub last_online_rank: Option<serde_json::Value>,
+    pub local_live_transition_uid: Option<String>,
+    pub local_live_transition_is_live: Option<bool>,
+    pub local_live_transition_at: i64,
 }
 
 #[derive(Clone)]
@@ -56,6 +59,9 @@ impl AppState {
 
 pub fn restore_session_from_current(runtime: &mut RuntimeState, client: &BiliClient) {
     runtime.session = SessionState::default();
+    runtime.local_live_transition_uid = None;
+    runtime.local_live_transition_is_live = None;
+    runtime.local_live_transition_at = 0;
 
     let Some(uid) = &runtime.config.current_uid else {
         return;

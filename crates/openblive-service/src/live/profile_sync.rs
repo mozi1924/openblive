@@ -157,6 +157,28 @@ pub(crate) async fn fetch_room_news(
     Ok(value["data"].clone())
 }
 
+const LOCAL_LIVE_TRANSITION_GRACE_SECS: i64 = 15;
+
+pub(crate) fn should_ignore_stale_remote_live_status(
+    transition_uid: Option<&str>,
+    transition_is_live: Option<bool>,
+    transition_at: i64,
+    current_uid: &str,
+    remote_is_live: bool,
+    now: i64,
+) -> bool {
+    if transition_uid != Some(current_uid) {
+        return false;
+    }
+    let Some(expected_is_live) = transition_is_live else {
+        return false;
+    };
+    if remote_is_live == expected_is_live {
+        return false;
+    }
+    transition_at > 0 && now.saturating_sub(transition_at) < LOCAL_LIVE_TRANSITION_GRACE_SECS
+}
+
 pub async fn sync_live_status_runtime(state: &AppState) -> SessionState {
     let (uid, room_id, cookie) = {
         let mut runtime = state.runtime.lock().await;
@@ -196,6 +218,29 @@ pub async fn sync_live_status_runtime(state: &AppState) -> SessionState {
         let mut runtime = state.runtime.lock().await;
         let mut need_save = false;
         if runtime.config.current_uid.as_deref() == Some(&uid) {
+            let remote_live_status = room_info["live_status"].as_i64().unwrap_or(0);
+            let remote_is_live = openblive_core::live_status::is_live_or_round_status(remote_live_status);
+            let now = jiff::Timestamp::now().as_second();
+            if should_ignore_stale_remote_live_status(
+                runtime.local_live_transition_uid.as_deref(),
+                runtime.local_live_transition_is_live,
+                runtime.local_live_transition_at,
+                &uid,
+                remote_is_live,
+                now,
+            ) {
+                log::info!(
+                    "[live][sync] ignoring stale remote live_status={} within grace window (expected is_live={:?})",
+                    remote_live_status,
+                    runtime.local_live_transition_is_live
+                );
+                return runtime.session.clone();
+            }
+            if runtime.local_live_transition_uid.as_deref() == Some(&uid) {
+                runtime.local_live_transition_uid = None;
+                runtime.local_live_transition_is_live = None;
+                runtime.local_live_transition_at = 0;
+            }
             let was_live = runtime.session.is_live;
             let prev_live_key = runtime.session.live_key.clone();
             let prev_live_time = runtime.session.live_time.clone();
@@ -499,5 +544,59 @@ pub async fn sync_live_room_profile(
     state: &AppState,
 ) -> CmdResult {
     sync_live_room_profile_runtime(&state, accept_remote.unwrap_or(false)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_ignore_stale_remote_live_status;
+
+    #[test]
+    fn grace_window_ignores_stale_remote_status_until_caught_up_or_expired() {
+        // Just started live locally at t=1000; remote still reports offline at t=1005 -> ignore
+        assert!(should_ignore_stale_remote_live_status(
+            Some("1001"),
+            Some(true),
+            1000,
+            "1001",
+            false,
+            1005
+        ));
+        // Remote caught up and reports live -> do not ignore
+        assert!(!should_ignore_stale_remote_live_status(
+            Some("1001"),
+            Some(true),
+            1000,
+            "1001",
+            true,
+            1005
+        ));
+        // Grace window expired at t=1015 -> do not ignore (remote stop takes effect)
+        assert!(!should_ignore_stale_remote_live_status(
+            Some("1001"),
+            Some(true),
+            1000,
+            "1001",
+            false,
+            1015
+        ));
+        // Different uid -> do not ignore
+        assert!(!should_ignore_stale_remote_live_status(
+            Some("1001"),
+            Some(true),
+            1000,
+            "2002",
+            false,
+            1005
+        ));
+        // Just stopped live locally at t=2000; remote still reports live at t=2004 -> ignore
+        assert!(should_ignore_stale_remote_live_status(
+            Some("1001"),
+            Some(false),
+            2000,
+            "1001",
+            true,
+            2004
+        ));
+    }
 }
 

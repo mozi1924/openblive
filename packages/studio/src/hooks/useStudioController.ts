@@ -441,11 +441,13 @@ export function useStudioController() {
     setFaceQr,
     setFaceQrContent,
     setRtmp,
+    setSession,
     setRecentAreas,
     setDanmuListening,
     setDanmus,
     setDanmuText,
     refreshSession,
+    syncTrayMenu,
     loadLinkageStatus,
     pendingLiveFlowHintSkipRef,
   });

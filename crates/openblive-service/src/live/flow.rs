@@ -714,10 +714,14 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
     let sub_session_key = stream_data["sub_session_key"].as_str();
 
     let mut runtime = state.runtime.lock().await;
+    let now_ts = jiff::Timestamp::now().as_second();
     runtime.session.is_live = true;
     runtime.session.live_status = Some(LIVE_STATUS_LIVE);
+    runtime.local_live_transition_uid = runtime.config.current_uid.clone();
+    runtime.local_live_transition_is_live = Some(true);
+    runtime.local_live_transition_at = now_ts;
     if runtime.session.live_time.trim().is_empty() {
-        runtime.session.live_time = jiff::Timestamp::now().as_second().to_string();
+        runtime.session.live_time = now_ts.to_string();
     }
     apply_live_session_identity(&mut runtime.session, live_key, sub_session_key);
     let session_live_key = runtime.session.live_key.clone();
@@ -1010,6 +1014,9 @@ pub(crate) async fn record_live_ended_event(
         runtime.session.is_live = false;
         runtime.session.live_status = Some(LIVE_STATUS_OFFLINE);
         runtime.session.stream_info = None;
+        runtime.local_live_transition_uid = None;
+        runtime.local_live_transition_is_live = None;
+        runtime.local_live_transition_at = 0;
         clear_live_session_identity(&mut runtime.session);
         save_config(&state.config_path, &runtime.config, &state.master_key);
         (uid, cookie, summary)
@@ -1018,7 +1025,10 @@ pub(crate) async fn record_live_ended_event(
     finalize_stop_summary_with_seed(host, state.clone(), seed.0, seed.1, seed.2).await;
 }
 
-pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
+pub(crate) async fn stop_live_inner(
+    host: &Arc<dyn RuntimeHost>,
+    state: &AppState,
+) -> CmdResult {
     let (room_id, csrf, cookie, expected_live_key, expected_sub_session_key) = {
         let runtime = state.runtime.lock().await;
         let (_, room_id, csrf, cookie) = resolve_current_auth_context(&runtime)?;
@@ -1084,7 +1094,14 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             .filter(|item| !item.is_empty())
             .map(|item| item.to_string());
 
-        let (ended_uid, ended_title, ended_live_key, ended_start_time, end_time) = {
+        let (
+            ended_uid,
+            ended_title,
+            ended_live_key,
+            ended_start_time,
+            end_time,
+            session_snapshot,
+        ) = {
             let mut runtime = state.runtime.lock().await;
             let current_live_key = runtime.session.live_key.clone();
             let current_sub_session_key = runtime.session.sub_session_key.clone();
@@ -1142,7 +1159,23 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             runtime.session.is_live = false;
             runtime.session.live_status = Some(LIVE_STATUS_OFFLINE);
             runtime.session.stream_info = None;
+            runtime.local_live_transition_uid = if ended_uid.is_empty() {
+                None
+            } else {
+                Some(ended_uid.clone())
+            };
+            runtime.local_live_transition_is_live = Some(false);
+            runtime.local_live_transition_at = end_time;
             clear_live_session_identity(&mut runtime.session);
+            let stop_summary_seed = StopLiveSummaryRecord {
+                live_key: ended_live_key.clone(),
+                title: ended_title.clone(),
+                start_time: ended_start_time,
+                end_time,
+                end_reason: "manual".to_string(),
+                cut_off_reason: None,
+                stats: None,
+            };
             if let Some(user) = runtime.config.users.get_mut(&ended_uid) {
                 clear_user_auth_flags(user);
                 ended_title = user.last_title.clone();
@@ -1150,20 +1183,22 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
                 user.sub_session_key = None;
                 user.stream_info = None;
                 user.last_stop_live_summary = Some(StopLiveSummaryRecord {
-                    live_key: ended_live_key.clone(),
                     title: ended_title.clone(),
-                    start_time: ended_start_time,
-                    end_time,
-                    end_reason: "manual".to_string(),
-                    cut_off_reason: None,
-                    stats: None,
+                    ..stop_summary_seed.clone()
                 });
             }
+            let session_snapshot = runtime.session.clone();
             save_config(&state.config_path, &runtime.config, &state.master_key);
-            (ended_uid, ended_title, ended_live_key, ended_start_time, end_time)
+            (
+                ended_uid,
+                ended_title,
+                ended_live_key,
+                ended_start_time,
+                end_time,
+                session_snapshot,
+            )
         };
 
-        let stats = fetch_stop_live_stats_value(state, &cookie, &ended_live_key).await;
         let stop_summary = StopLiveSummaryRecord {
             live_key: ended_live_key.clone(),
             title: ended_title,
@@ -1171,18 +1206,28 @@ pub(crate) async fn stop_live_inner(state: &AppState) -> CmdResult {
             end_time,
             end_reason: "manual".to_string(),
             cut_off_reason: None,
-            stats,
+            stats: None,
         };
-        if !ended_uid.is_empty() && stop_summary.stats.is_some() {
-            let mut runtime = state.runtime.lock().await;
-            if let Some(user) = runtime.config.users.get_mut(&ended_uid) {
-                user.last_stop_live_summary = Some(stop_summary.clone());
-                save_config(&state.config_path, &runtime.config, &state.master_key);
-            }
+        if !ended_uid.is_empty() && !ended_live_key.trim().is_empty() {
+            let host_bg = Arc::clone(host);
+            let state_bg = state.clone();
+            let cookie_bg = cookie.clone();
+            let summary_bg = stop_summary.clone();
+            tokio::spawn(async move {
+                finalize_stop_summary_with_seed(
+                    Some(host_bg),
+                    state_bg,
+                    ended_uid,
+                    cookie_bg,
+                    summary_bg,
+                )
+                .await;
+            });
         }
         Ok(wrap_ok(json!({
             "session_consistent": true,
-            "stop_summary": stop_summary
+            "stop_summary": stop_summary,
+            "session": session_snapshot
         })))
     } else {
         if is_auth_invalid_code(code) {
@@ -1232,50 +1277,31 @@ pub async fn start_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState
         return Ok(start_result);
     }
 
-    let tts_enabled = {
-        let runtime = state.runtime.lock().await;
-        runtime.config.tts_enabled
+    let (tts_enabled, recent_areas, session_snapshot) = {
+        let stream_info_val = start_result["data"].clone();
+        let mut runtime = state.runtime.lock().await;
+        let tts_enabled = runtime.config.tts_enabled;
+        runtime.session.stream_info = Some(stream_info_val.clone());
+        let mut recent_areas = Vec::new();
+        if let Some(uid) = runtime.config.current_uid.clone() {
+            if let Some(user) = runtime.config.users.get_mut(&uid) {
+                user.stream_info = Some(stream_info_val);
+                recent_areas = user.recent_areas.clone();
+            }
+        }
+        let session_snapshot = runtime.session.clone();
+        save_config(&state.config_path, &runtime.config, &state.master_key);
+        (tts_enabled, recent_areas, session_snapshot)
     };
     if tts_enabled {
         openblive_tts::warmup_tts();
     }
 
-    let danmu_result = start_danmu_monitor_inner(host, state)
-        .await
-        .unwrap_or_else(|error| {
-            json!({
-                "started": false,
-                "msg": format!("i18n.live.error.start_live_failed:{error}"),
-            })
-        });
-
-    let recent_areas = {
-        let runtime = state.runtime.lock().await;
-        runtime
-            .config
-            .current_uid
-            .as_ref()
-            .and_then(|uid| runtime.config.users.get(uid))
-            .map(|user| user.recent_areas.clone())
-            .unwrap_or_default()
-    };
-
-    let stream_info_val = start_result["data"].clone();
-    {
-        let mut runtime = state.runtime.lock().await;
-        runtime.session.stream_info = Some(stream_info_val.clone());
-        if let Some(uid) = runtime.config.current_uid.clone() {
-            if let Some(user) = runtime.config.users.get_mut(&uid) {
-                user.stream_info = Some(stream_info_val);
-            }
-        }
-        save_config(&state.config_path, &runtime.config, &state.master_key);
-    }
-
     let response = wrap_ok(json!({
         "stream_info": start_result["data"].clone(),
-        "danmu_monitor_started": danmu_result["started"].as_bool().unwrap_or(false),
-        "danmu_monitor_msg": danmu_result["msg"].as_str().unwrap_or(""),
+        "session": session_snapshot,
+        "danmu_monitor_started": false,
+        "danmu_monitor_msg": "",
         "recent_areas": recent_areas,
     }));
     emit_studio_state_event(
@@ -1286,16 +1312,40 @@ pub async fn start_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState
             "action": "start",
             "ok": true,
             "code": 0,
-            "danmu_monitor_started": danmu_result["started"].as_bool().unwrap_or(false),
+            "danmu_monitor_started": false,
         }),
     );
     emit_runtime_snapshot(host.as_ref(), state, "start_live_flow_inner").await;
     host.refresh_tray();
+
+    let host_for_danmu = Arc::clone(host);
+    let state_for_danmu = state.clone();
+    tokio::spawn(async move {
+        match start_danmu_monitor_inner(&host_for_danmu, &state_for_danmu).await {
+            Ok(danmu_result) => {
+                let started = danmu_result["started"].as_bool().unwrap_or(false);
+                let msg = danmu_result["msg"].as_str().unwrap_or("");
+                log::info!(
+                    "[live][danmu] async start after start_live: started={started}, msg={msg}"
+                );
+            }
+            Err(error) => {
+                log::warn!("[live][danmu] async start after start_live failed: {error}");
+            }
+        }
+        emit_runtime_snapshot(
+            host_for_danmu.as_ref(),
+            &state_for_danmu,
+            "start_live_flow_inner.danmu",
+        )
+        .await;
+    });
+
     Ok(response)
 }
 
 pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState) -> CmdResult {
-    let stop_result = stop_live_inner(state).await?;
+    let stop_result = stop_live_inner(host, state).await?;
     let code = stop_result["code"].as_i64().unwrap_or(-1);
     if code != 0 {
         emit_studio_state_event(
@@ -1344,12 +1394,14 @@ pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState)
     }
 
     let stop_summary = stop_result["data"]["stop_summary"].clone();
+    let stop_session = stop_result["data"]["session"].clone();
     let response = wrap_ok(json!({
         "live_stopped": true,
         "danmu_monitor_stopped": false,
         "danmu_monitor_msg": "",
         "session_consistent": true,
-        "stop_summary": stop_summary
+        "stop_summary": stop_summary,
+        "session": stop_session
     }));
     emit_studio_state_event(
         host.as_ref(),
