@@ -72,6 +72,17 @@ pub async fn reveal_main_window(app: AppHandle) -> CmdResult {
 }
 
 #[tauri::command]
+pub async fn restart_app(app: AppHandle) -> CmdResult {
+    crate::window::persist_all_managed_window_states(&app);
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        app_handle.restart();
+    });
+    Ok(wrap_ok(json!({})))
+}
+
+#[tauri::command]
 pub async fn show_danmu_overlay(app: AppHandle, state: State<'_, AppState>) -> CmdResult {
     let config = {
         let runtime = state.runtime.lock().await;

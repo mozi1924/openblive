@@ -13,7 +13,8 @@ use commands::{
     get_recent_danmu, get_room_admin_list, get_session, get_silent_user_list, get_tts_voices,
     get_version, hide_danmu_overlay, load_saved_config, logout, poll_login_status, push_app_log,
     refresh_current_user, refresh_live_client_version, refresh_tray_menu, remove_black_user,
-    remove_live_tag, remove_room_admin, remove_silent_user, render_qrcode, reveal_main_window,
+    remove_live_tag, remove_room_admin, remove_silent_user, render_qrcode, restart_app,
+    reveal_main_window,
     send_danmu, set_app_config, set_app_configs, set_danmu_overlay_pinned, set_stream_time_shift,
     show_danmu_overlay, start_danmu_monitor, start_live_flow, stop_danmu_monitor, stop_live_flow,
     stop_tts_speech, switch_account, sync_live_room_profile, sync_live_status, terminate_live_vote,
@@ -44,8 +45,7 @@ pub fn run() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let app_state = bootstrap_app_state();
 
-    let mut builder = tauri::Builder::default()
-        .plugin(tauri_plugin_positioner::init())
+    let builder = tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
                 .clear_targets()
@@ -77,19 +77,11 @@ pub fn run() {
         })
         .manage(app_state);
 
-    #[cfg(desktop)]
-    {
-        builder = builder.plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(window::managed_window_state_flags())
-                .build(),
-        );
-    }
-
     let app = builder
         .setup(|app| {
             #[cfg(target_os = "macos")]
             ensure_macos_main_window_titlebar_overlay(app.handle());
+            window::restore_main_window_state(app.handle());
 
             init_tts_host(runtime_host(app.handle()));
 
@@ -247,6 +239,7 @@ pub fn run() {
             set_app_configs,
             refresh_tray_menu,
             reveal_main_window,
+            restart_app,
             show_danmu_overlay,
             hide_danmu_overlay,
             set_danmu_overlay_pinned,

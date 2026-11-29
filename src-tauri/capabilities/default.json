@@ -13,9 +13,6 @@
     "core:window:allow-set-always-on-top",
     "opener:default",
     "clipboard-manager:allow-write-text",
-    "window-state:default",
-    "log:default",
-    "positioner:default",
     "updater:default"
   ]
 }

@@ -10,7 +10,6 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 #[cfg(target_os = "macos")]
 use tauri::ActivationPolicy;
 use tauri::{App, AppHandle, Manager, Window, WindowEvent};
-use tauri_plugin_window_state::AppHandleExt as WindowStateAppHandleExt;
 
 const TRAY_ID: &str = "main-tray";
 const MENU_ACCOUNT_INFO: &str = "tray.account_info";
@@ -358,8 +357,7 @@ fn toggle_main_window_inner(app: &AppHandle) {
     };
     if window.is_visible().unwrap_or(true) {
         let _ = window.hide();
-        let _ =
-            app.save_window_state(crate::window::managed_window_state_flags());
+        let _ = crate::window::persist_managed_window_state(&window.as_ref().window());
         apply_hidden_window_dock_policy(app);
     } else {
         reveal_main_window_inner(app);
@@ -524,9 +522,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             if should_min_to_tray {
                 api.prevent_close();
                 let _ = window.hide();
-                let _ = window.app_handle().save_window_state(
-                    crate::window::managed_window_state_flags(),
-                );
                 apply_hidden_window_dock_policy(window.app_handle());
             }
         }

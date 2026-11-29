@@ -12,10 +12,6 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
 };
-use tauri_plugin_positioner::{Position, WindowExt};
-use tauri_plugin_window_state::{
-    AppHandleExt as WindowStateAppHandleExt, StateFlags, WindowExt as WindowStateWindowExt,
-};
 
 pub(crate) const DANMU_OVERLAY_LABEL: &str = "overlay";
 const DANMU_OVERLAY_SETTINGS_EVENT: &str = "danmu-overlay-settings";
@@ -106,14 +102,6 @@ fn warn_always_on_top_unsupported() {
             "[window] always-on-top is unsupported on Linux Wayland; overlay pin is best-effort only"
         );
     });
-}
-
-pub(crate) fn managed_window_state_flags() -> StateFlags {
-    if is_wayland_session() {
-        StateFlags::MAXIMIZED
-    } else {
-        StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED
-    }
 }
 
 fn build_overlay_window(app: &AppHandle, config: &PersistConfig) -> Result<WebviewWindow, String> {
@@ -208,7 +196,7 @@ fn capture_managed_window_state(window: &Window) -> Option<ManagedWindowState> {
     Some(state)
 }
 
-fn persist_managed_window_state(window: &Window) -> Result<(), String> {
+pub(crate) fn persist_managed_window_state(window: &Window) -> Result<(), String> {
     if !is_managed_window_label(window.label()) {
         return Ok(());
     }
@@ -223,29 +211,20 @@ fn persist_managed_window_state(window: &Window) -> Result<(), String> {
     save_managed_window_states(app, &states)
 }
 
+pub(crate) fn persist_all_managed_window_states(app: &AppHandle) {
+    for label in ["main", DANMU_OVERLAY_LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = persist_managed_window_state(&window.as_ref().window());
+        }
+    }
+}
+
 fn load_managed_window_state(app: &AppHandle, label: &str) -> Option<ManagedWindowState> {
     load_managed_window_states(app).remove(label)
 }
 
 fn managed_window_has_saved_state(app: &AppHandle, label: &str) -> bool {
     load_managed_window_state(app, label).is_some()
-}
-
-fn window_has_saved_state(app: &AppHandle, label: &str) -> bool {
-    managed_window_has_saved_state(app, label) || {
-        let Ok(app_dir) = app.path().app_config_dir() else {
-            return false;
-        };
-        let state_path = app_dir.join(WindowStateAppHandleExt::filename(app));
-        let Ok(raw) = fs::read_to_string(state_path) else {
-            return false;
-        };
-        let Ok(saved_state) = serde_json::from_str::<serde_json::Value>(&raw) else {
-            return false;
-        };
-
-        saved_state.get(label).is_some()
-    }
 }
 
 fn restore_managed_window_state(window: &WebviewWindow) -> Result<bool, String> {
@@ -280,20 +259,12 @@ fn restore_managed_window_state(window: &WebviewWindow) -> Result<bool, String> 
     Ok(true)
 }
 
-fn restore_window_state(window: &WebviewWindow) -> Result<bool, String> {
-    if restore_managed_window_state(window)? {
-        return Ok(true);
+pub(crate) fn restore_main_window_state(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(error) = restore_managed_window_state(&window) {
+            log::warn!("{error}");
+        }
     }
-
-    if !window_has_saved_state(&window.app_handle(), window.label()) {
-        return Ok(false);
-    }
-
-    window
-        .restore_state(managed_window_state_flags())
-        .map_err(|error| format!("restore {} window state failed: {error}", window.label()))?;
-
-    Ok(true)
 }
 
 fn position_overlay_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
@@ -301,8 +272,6 @@ fn position_overlay_window(app: &AppHandle, window: &WebviewWindow) -> Result<()
         warn_window_position_unsupported();
         return Ok(());
     }
-
-    let _ = window.as_ref().window().move_window(Position::TopLeft);
 
     let target_position = if let Some(monitor) = app
         .primary_monitor()
@@ -349,12 +318,12 @@ fn emit_overlay_visibility(app: &AppHandle, visible: bool) {
 
 pub(crate) fn show_overlay_window(app: &AppHandle, config: &PersistConfig) -> Result<(), String> {
     let (window, created_now) = ensure_overlay_window(app, config)?;
-    let has_saved_state = window_has_saved_state(app, DANMU_OVERLAY_LABEL);
+    let has_saved_state = managed_window_has_saved_state(app, DANMU_OVERLAY_LABEL);
 
     apply_overlay_window_config(&window, config)?;
     if created_now {
         if has_saved_state {
-            restore_window_state(&window)?;
+            restore_managed_window_state(&window)?;
         } else {
             position_overlay_window(app, &window)?;
         }
@@ -370,7 +339,6 @@ pub(crate) fn show_overlay_window(app: &AppHandle, config: &PersistConfig) -> Re
 }
 
 pub(crate) fn hide_overlay_window(app: &AppHandle) {
-    let _ = app.save_window_state(managed_window_state_flags());
     if let Some(window) = app.get_webview_window(DANMU_OVERLAY_LABEL) {
         let _ = persist_managed_window_state(&window.as_ref().window());
         let _ = window.hide();

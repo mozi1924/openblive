@@ -46,9 +46,6 @@ export function ProjectTab() {
     if (appBundleType === "deb" || appBundleType === "rpm") {
       return t("ui.project.update.install.pkg");
     }
-    if (appBundleType === "app") {
-      return t("ui.project.update.install.dmg");
-    }
     return t("ui.project.update.install");
   })();
   const actionLabel = (() => {

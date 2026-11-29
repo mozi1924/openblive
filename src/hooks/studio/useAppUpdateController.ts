@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Update as TauriUpdate } from "@tauri-apps/plugin-updater";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { studioApi } from "../../services/studioApi";
 import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { ActiveTab } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
 import type { AppLogFn } from "../../utils/appLog";
 
 const APP_UPDATE_POLL_INTERVAL_MS = 60 * 60 * 1000;
-const RELEASES_PAGE_URL = "https://github.com/mozi1924/openblive/releases";
 
 type UseAppUpdateControllerParams = {
   localeSetting: LocaleSetting;
@@ -144,10 +143,22 @@ export function useAppUpdateController({
     setInstallingAppUpdate(true);
     try {
       await update.downloadAndInstall();
-      const message = tf(localeSetting, "ui.project.update.install.done", { version: update.version });
+      const installedVersion = update.version;
+      const message = tf(localeSetting, "ui.project.update.install.done", { version: installedVersion });
       append(message, "success");
       setAvailableAppUpdateVersion(null);
       replacePendingAppUpdate(null);
+      const shouldRestart = await requestConfirm({
+        title: t(localeSetting, "ui.project.update.restart.title"),
+        description: tf(localeSetting, "ui.project.update.restart.desc", {
+          version: installedVersion,
+        }),
+        confirmText: t(localeSetting, "ui.project.update.restart.confirm"),
+        tone: "primary",
+      });
+      if (shouldRestart) {
+        await studioApi.restartApp();
+      }
     } catch (error) {
       const message = tf(localeSetting, "ui.project.update.error.install", {
         msg: resolveBackendMessage(String(error), localeSetting),
@@ -162,15 +173,8 @@ export function useAppUpdateController({
     installingAppUpdate,
     localeSetting,
     replacePendingAppUpdate,
+    requestConfirm,
   ]);
-
-  const openReleasePage = useCallback(async () => {
-    try {
-      await openUrl(RELEASES_PAGE_URL);
-    } catch {
-      window.open(RELEASES_PAGE_URL, "_blank", "noopener,noreferrer");
-    }
-  }, []);
 
   const runPlatformUpdateAction = useCallback(async () => {
     if (!availableAppUpdateVersion) {
@@ -188,21 +192,13 @@ export function useAppUpdateController({
       return;
     }
 
-    if (appBundleType === "app") {
-      await openReleasePage();
-      append(t(localeSetting, "ui.project.update.dmg.opened"), "info");
-      return;
-    }
-
     await downloadAndInstallAppUpdate();
   }, [
     appBundleType,
-    append,
     availableAppUpdateVersion,
     checkAppUpdate,
     downloadAndInstallAppUpdate,
     localeSetting,
-    openReleasePage,
     requestAlert,
   ]);
 

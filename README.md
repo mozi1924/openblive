@@ -226,13 +226,13 @@ pnpm verify:release
 
 ### macOS 使用提示
 
-macOS 用户在下载并移动应用后，需要先移除隔离属性，再启动：
+macOS 用户在**首次通过 DMG 手动安装**并移动应用后，需要先移除隔离属性，再启动：
 
 ```bash
 sudo xattr -dr com.apple.quarantine "/Applications/OpenBlive Studio.app"
 ```
 
-如果应用不在 `Applications` 目录，请将命令中的路径替换为实际安装位置。
+如果应用不在 `Applications` 目录，请将命令中的路径替换为实际安装位置。完成首次安装后，后续版本可直接在应用内点击「下载并安装」自动更新并重启，无需再次手动执行 `xattr`。
 
 ## ⚖️ 关于开源生态与官方平台兼容性的说明
 

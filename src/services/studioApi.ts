@@ -59,6 +59,7 @@ export const studioApi = {
     invokeCommand("set_app_configs", { req: { values } }),
   refreshTrayMenu: () => invokeCommand("refresh_tray_menu"),
   revealMainWindow: () => invokeCommand("reveal_main_window"),
+  restartApp: () => invokeCommand("restart_app"),
   showDanmuOverlay: () => invokeCommand("show_danmu_overlay"),
   hideDanmuOverlay: () => invokeCommand("hide_danmu_overlay"),
   setDanmuOverlayPinned: (pinned: boolean) =>

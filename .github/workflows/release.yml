@@ -104,13 +104,13 @@ jobs:
             echo
             echo "## Notes"
             echo
-            echo "macOS users need to remove the quarantine attribute before first launch:"
+            echo "macOS users need to remove the quarantine attribute before first launch after manual DMG installation:"
             echo
             echo "\`\`\`bash"
             echo "sudo xattr -dr com.apple.quarantine \"/Applications/OpenBlive Studio.app\""
             echo "\`\`\`"
             echo
-            echo "If the app is installed outside \`/Applications\`, replace the path with the actual app location."
+            echo "If the app is installed outside \`/Applications\`, replace the path with the actual app location. Subsequent in-app updates do not require running \`xattr\` again."
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
