@@ -9,7 +9,7 @@ on:
       prerelease:
         description: "Create GitHub pre-release (yellow label)"
         required: true
-        default: true
+        default: false
         type: boolean
 
 jobs:
@@ -115,6 +115,7 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
 
   tauri-release:
+    name: Build (${{ matrix.platform_id }})
     needs: prepare-release-notes
     permissions:
       contents: write
@@ -123,11 +124,29 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: ""
+            platform_id: macos-arm64
+            target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin"
+          - platform: macos-latest
+            platform_id: macos-x64
+            target: x86_64-apple-darwin
+            args: "--target x86_64-apple-darwin"
           - platform: ubuntu-22.04
-            args: ""
+            platform_id: linux-x64
+            target: x86_64-unknown-linux-gnu
+            args: "--target x86_64-unknown-linux-gnu"
+          - platform: ubuntu-22.04-arm
+            platform_id: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            args: "--target aarch64-unknown-linux-gnu"
           - platform: windows-latest
-            args: ""
+            platform_id: windows-x64
+            target: x86_64-pc-windows-msvc
+            args: "--target x86_64-pc-windows-msvc"
+          - platform: windows-11-arm
+            platform_id: windows-arm64
+            target: aarch64-pc-windows-msvc
+            args: "--target aarch64-pc-windows-msvc"
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout
@@ -136,7 +155,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: startsWith(matrix.platform, 'ubuntu-')
         run: |
           sudo apt-get update
           # rodio/cpal uses ALSA on Linux; its `alsa-sys` build script discovers
@@ -159,11 +178,14 @@ jobs:
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          key: ${{ matrix.platform_id }}
+          workspaces: ". -> target"
 
       - name: Build and upload release assets
         uses: tauri-apps/tauri-action@v0
@@ -173,8 +195,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: pnpm tauri
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v__VERSION__-dev.{0}', github.run_number) }}
-          releaseName: "OpenBlive Studio v__VERSION__"
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || ((inputs.prerelease == true || inputs.prerelease == 'true') && format('v__VERSION__-dev.{0}', github.run_number) || 'v__VERSION__') }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('OpenBlive Studio {0}', github.ref_name) || ((inputs.prerelease == true || inputs.prerelease == 'true') && format('OpenBlive Studio v__VERSION__-dev.{0}', github.run_number) || 'OpenBlive Studio v__VERSION__') }}
           releaseBody: ${{ needs.prepare-release-notes.outputs.release_body }}
           releaseDraft: false
           prerelease: ${{ (startsWith(github.ref, 'refs/tags/') && contains(github.ref_name, '-')) || (github.event_name == 'workflow_dispatch' && (inputs.prerelease == true || inputs.prerelease == 'true')) }}
