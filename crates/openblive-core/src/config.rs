@@ -3,9 +3,12 @@ use crate::models::{
     default_custom_push_url, default_danmu_overlay_enabled, default_danmu_overlay_opacity,
     default_filter_entry_effect, default_filter_guard_status, default_force_custom_push_url,
     default_hide_dock_on_minimize, default_live_control_mode, default_locale, default_min_to_tray,
-    default_obs_ws_url, default_prefer_stream_protocol, default_tts_device, default_tts_enabled,
-    default_tts_pitch, default_tts_rate, default_tts_read_danmu, default_tts_read_gift,
-    default_tts_read_interact, default_tts_read_superchat, default_tts_voice, default_tts_volume,
+    default_obs_ws_url, default_prefer_stream_protocol, default_tts_auto_priority_mode,
+    default_tts_device, default_tts_enabled, default_tts_high_freq_threshold, default_tts_pitch,
+    default_tts_priority_gift, default_tts_priority_guard, default_tts_priority_high_rank,
+    default_tts_priority_queue_enabled, default_tts_priority_superchat, default_tts_rate,
+    default_tts_read_danmu, default_tts_read_gift, default_tts_read_interact,
+    default_tts_read_superchat, default_tts_voice, default_tts_volume,
     default_ws_server_bypass_token_for_loopback, default_ws_server_listen_addr,
     sync_live_profile_state_defaults, LiveProfileState, PersistConfig, RecentArea,
     StopLiveSummaryRecord, UserRecord,
@@ -78,6 +81,8 @@ struct AppSettingsFile {
     #[serde(default)]
     danmu_host: String,
     #[serde(default)]
+    danmu_wss_port: u64,
+    #[serde(default)]
     app_key: String,
     #[serde(default)]
     app_sec: String,
@@ -111,6 +116,20 @@ struct AppSettingsFile {
     tts_read_superchat: bool,
     #[serde(default = "default_tts_read_interact")]
     tts_read_interact: bool,
+    #[serde(default = "default_tts_priority_queue_enabled")]
+    tts_priority_queue_enabled: bool,
+    #[serde(default = "default_tts_auto_priority_mode")]
+    tts_auto_priority_mode: bool,
+    #[serde(default = "default_tts_high_freq_threshold")]
+    tts_high_freq_threshold: u32,
+    #[serde(default = "default_tts_priority_guard")]
+    tts_priority_guard: bool,
+    #[serde(default = "default_tts_priority_gift")]
+    tts_priority_gift: bool,
+    #[serde(default = "default_tts_priority_superchat")]
+    tts_priority_superchat: bool,
+    #[serde(default = "default_tts_priority_high_rank")]
+    tts_priority_high_rank: bool,
     #[serde(default)]
     livehime_version_override: String,
     #[serde(default)]
@@ -382,6 +401,7 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
         cfg.host_live_web = app_file.host_live_web;
         cfg.cookie_domain = app_file.cookie_domain;
         cfg.danmu_host = app_file.danmu_host;
+        cfg.danmu_wss_port = app_file.danmu_wss_port;
         cfg.app_key = app_file.app_key;
         cfg.app_sec = app_file.app_sec;
         cfg.http_user_agent = app_file.http_user_agent;
@@ -404,6 +424,13 @@ pub fn load_config(path: &Path, key: &[u8; 32]) -> PersistConfig {
         cfg.tts_read_gift = app_file.tts_read_gift;
         cfg.tts_read_superchat = app_file.tts_read_superchat;
         cfg.tts_read_interact = app_file.tts_read_interact;
+        cfg.tts_priority_queue_enabled = app_file.tts_priority_queue_enabled;
+        cfg.tts_auto_priority_mode = app_file.tts_auto_priority_mode;
+        cfg.tts_high_freq_threshold = app_file.tts_high_freq_threshold;
+        cfg.tts_priority_guard = app_file.tts_priority_guard;
+        cfg.tts_priority_gift = app_file.tts_priority_gift;
+        cfg.tts_priority_superchat = app_file.tts_priority_superchat;
+        cfg.tts_priority_high_rank = app_file.tts_priority_high_rank;
 
 
         if cfg.live_control_mode.trim().is_empty() || cfg.live_control_mode == "none" {
@@ -559,6 +586,7 @@ pub fn save_config(path: &Path, cfg: &PersistConfig, key: &[u8; 32]) {
         host_live_web: cfg.host_live_web.clone(),
         cookie_domain: cfg.cookie_domain.clone(),
         danmu_host: cfg.danmu_host.clone(),
+        danmu_wss_port: cfg.danmu_wss_port,
         app_key: cfg.app_key.clone(),
         app_sec: cfg.app_sec.clone(),
         http_user_agent: cfg.http_user_agent.clone(),
@@ -581,6 +609,13 @@ pub fn save_config(path: &Path, cfg: &PersistConfig, key: &[u8; 32]) {
         tts_read_gift: cfg.tts_read_gift,
         tts_read_superchat: cfg.tts_read_superchat,
         tts_read_interact: cfg.tts_read_interact,
+        tts_priority_queue_enabled: cfg.tts_priority_queue_enabled,
+        tts_auto_priority_mode: cfg.tts_auto_priority_mode,
+        tts_high_freq_threshold: cfg.tts_high_freq_threshold,
+        tts_priority_guard: cfg.tts_priority_guard,
+        tts_priority_gift: cfg.tts_priority_gift,
+        tts_priority_superchat: cfg.tts_priority_superchat,
+        tts_priority_high_rank: cfg.tts_priority_high_rank,
     };
 
 
@@ -741,6 +776,36 @@ mod tests {
 
         let loaded = load_config(&config_path, &test_key());
         assert_eq!(loaded.obs_ws_password, "legacy-plain-password");
+
+        cleanup(&config_path);
+    }
+
+    #[test]
+    fn save_and_load_preserves_tts_priority_and_danmu_wss_port() {
+        let config_path = temp_config_path("tts_priority_and_danmu_port");
+        let cfg = PersistConfig {
+            danmu_wss_port: 443,
+            tts_priority_queue_enabled: false,
+            tts_auto_priority_mode: true,
+            tts_high_freq_threshold: 12,
+            tts_priority_guard: false,
+            tts_priority_gift: false,
+            tts_priority_superchat: false,
+            tts_priority_high_rank: false,
+            ..Default::default()
+        };
+
+        save_config(&config_path, &cfg, &test_key());
+        let loaded = load_config(&config_path, &test_key());
+
+        assert_eq!(loaded.danmu_wss_port, 443);
+        assert!(!loaded.tts_priority_queue_enabled);
+        assert!(loaded.tts_auto_priority_mode);
+        assert_eq!(loaded.tts_high_freq_threshold, 12);
+        assert!(!loaded.tts_priority_guard);
+        assert!(!loaded.tts_priority_gift);
+        assert!(!loaded.tts_priority_superchat);
+        assert!(!loaded.tts_priority_high_rank);
 
         cleanup(&config_path);
     }

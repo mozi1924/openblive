@@ -27,6 +27,7 @@ struct RuntimeOverrides {
     host_live_web: String,
     cookie_domain: String,
     danmu_host: String,
+    danmu_wss_port: u64,
     app_key: String,
     app_sec: String,
     http_user_agent: String,
@@ -245,6 +246,7 @@ pub fn set_runtime_overrides_from_config(cfg: &crate::models::PersistConfig) {
         guard.host_live_web = cfg.host_live_web.clone();
         guard.cookie_domain = cfg.cookie_domain.clone();
         guard.danmu_host = cfg.danmu_host.clone();
+        guard.danmu_wss_port = cfg.danmu_wss_port;
         guard.app_key = cfg.app_key.clone();
         guard.app_sec = cfg.app_sec.clone();
         guard.http_user_agent = cfg.http_user_agent.clone();
@@ -435,14 +437,15 @@ pub fn is_allowed_login_redirect_url(raw: &str) -> bool {
 }
 
 pub fn danmu_default_wss_port() -> u64 {
-    static VALUE: OnceLock<u64> = OnceLock::new();
-    *VALUE.get_or_init(|| {
-        std::env::var("OPENBLIVE_DANMU_WSS_PORT")
-            .ok()
-            .and_then(|value| value.trim().parse::<u64>().ok())
-            .filter(|value| *value > 0)
-            .unwrap_or(DEFAULT_DANMU_WSS_PORT)
-    })
+    let runtime_port = with_runtime(|cfg| cfg.danmu_wss_port);
+    if (1..=65535).contains(&runtime_port) {
+        return runtime_port;
+    }
+    std::env::var("OPENBLIVE_DANMU_WSS_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| (1..=65535).contains(value))
+        .unwrap_or(DEFAULT_DANMU_WSS_PORT)
 }
 
 pub fn www(path: &str) -> String {

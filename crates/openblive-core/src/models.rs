@@ -356,6 +356,8 @@ pub struct PersistConfig {
     #[serde(default)]
     pub danmu_host: String,
     #[serde(default)]
+    pub danmu_wss_port: u64,
+    #[serde(default)]
     pub app_key: String,
     #[serde(default)]
     pub app_sec: String,
@@ -474,6 +476,7 @@ impl Default for PersistConfig {
             host_live_web: String::new(),
             cookie_domain: String::new(),
             danmu_host: String::new(),
+            danmu_wss_port: 0,
             app_key: String::new(),
             app_sec: String::new(),
             http_user_agent: String::new(),

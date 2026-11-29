@@ -30,6 +30,7 @@ const MANUAL_SAVE_APP_CONFIG_KEYS = [
   "host_live_web",
   "cookie_domain",
   "danmu_host",
+  "danmu_wss_port",
   "app_key",
   "app_sec",
   "http_user_agent",
@@ -137,6 +138,51 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
     }
   }, [append, localeSetting, updateAppConfig]);
 
+  const refreshLiveClientVersion = useCallback(async () => {
+    try {
+      const res = await studioApi.refreshLiveClientVersion();
+      if (res.code === 0 && res.data) {
+        await loadAppConfig();
+        append(
+          tf(localeSetting, "ui.settings.advanced.live_client_refreshed", {
+            version: res.data.version,
+            build: res.data.build,
+          }),
+          "success",
+        );
+        return;
+      }
+      append(
+        tf(localeSetting, "ui.settings.advanced.live_client_refresh_failed", {
+          msg: resolveBackendMessage(res.msg || "unknown", localeSetting),
+        }),
+        "error",
+      );
+    } catch (error) {
+      append(
+        tf(localeSetting, "ui.settings.advanced.live_client_refresh_failed", {
+          msg: resolveBackendMessage(String(error), localeSetting),
+        }),
+        "error",
+      );
+    }
+  }, [append, loadAppConfig, localeSetting]);
+
+  const resetAppBuvid = useCallback(async () => {
+    try {
+      await studioApi.setAppConfig("app_buvid", "");
+      await loadAppConfig();
+      append(t(localeSetting, "ui.settings.advanced.app_buvid.reset_done"), "success");
+    } catch (error) {
+      append(
+        tf(localeSetting, "ui.settings.advanced.app_buvid.reset_failed", {
+          msg: resolveBackendMessage(String(error), localeSetting),
+        }),
+        "error",
+      );
+    }
+  }, [append, loadAppConfig, localeSetting]);
+
   const updateLocaleConfig = useCallback(
     async (nextLocale: AppConfig["locale"]) => {
       if (!appConfig) {
@@ -236,6 +282,8 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
       loadLinkageStatus,
       updateAppConfig,
       generateHttpUserAgent,
+      refreshLiveClientVersion,
+      resetAppBuvid,
       updateLocaleConfig,
       showDanmuOverlay,
       hideDanmuOverlay,

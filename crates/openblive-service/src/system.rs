@@ -179,6 +179,27 @@ fn apply_app_config_value(
         "danmu_host" => {
             runtime.config.danmu_host = value.as_str().unwrap_or("").trim().to_string();
         }
+        "danmu_wss_port" => {
+            let parsed = value
+                .as_u64()
+                .or_else(|| {
+                    value
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .and_then(|s| s.parse::<u64>().ok())
+                })
+                .unwrap_or(0);
+            runtime.config.danmu_wss_port = if parsed <= 65535 { parsed } else { 0 };
+        }
+        "app_buvid" => {
+            let trimmed = value.as_str().unwrap_or("").trim();
+            runtime.config.app_buvid = if trimmed.is_empty() {
+                openblive_bili::bili::generate_app_buvid()
+            } else {
+                trimmed.to_string()
+            };
+        }
         "app_key" => {
             runtime.config.app_key = value.as_str().unwrap_or("").trim().to_string();
         }

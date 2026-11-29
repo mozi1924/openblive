@@ -19,6 +19,8 @@ export function SettingsTab() {
       updateLocaleConfig: onChangeLocale,
       saveAppConfig: onSaveConfig,
       generateHttpUserAgent: onGenerateHttpUserAgent,
+      refreshLiveClientVersion: onRefreshLiveClientVersion,
+      resetAppBuvid: onResetAppBuvid,
     },
   } = useStudio();
   if (!appConfig) {
@@ -67,6 +69,8 @@ export function SettingsTab() {
           appConfig={appConfig}
           onChangeConfig={onChangeConfig}
           onGenerateHttpUserAgent={onGenerateHttpUserAgent}
+          onRefreshLiveClientVersion={onRefreshLiveClientVersion}
+          onResetAppBuvid={onResetAppBuvid}
         />
       </div>
 

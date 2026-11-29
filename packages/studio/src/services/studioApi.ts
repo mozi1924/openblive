@@ -133,6 +133,10 @@ export const studioApi = {
     invokeCommand<RemoveLiveTagResp>("remove_live_tag", { req: { tag } }),
   startLiveFlow: () => invokeCommand<LiveFlowResp>("start_live_flow"),
   stopLiveFlow: () => invokeCommand<LiveFlowResp>("stop_live_flow"),
+  refreshLiveClientVersion: () =>
+    invokeCommand<{ version: string; build: number; from_cache: boolean }>(
+      "refresh_live_client_version",
+    ),
   getStreamTimeShift: () => invokeCommand<StreamTimeShiftInfo>("get_stream_time_shift"),
   setStreamTimeShift: (timeShift: number) =>
     invokeCommand<{ time_shift: number }>("set_stream_time_shift", {

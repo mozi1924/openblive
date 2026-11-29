@@ -63,12 +63,16 @@ export type AppConfig = {
   host_live_web: string;
   cookie_domain: string;
   danmu_host: string;
+  danmu_wss_port?: number;
   app_key: string;
   app_sec: string;
   http_user_agent: string;
   livehime_version_override: string;
   livehime_build_override: string;
   live_platform: string;
+  live_client_version?: string;
+  live_client_build?: number;
+  app_buvid?: string;
   prefer_stream_protocol?: "rtmp" | "srt_fallback_rtmp" | "srt_only";
   filter_entry_effect: boolean;
   filter_enter_msg: boolean;
