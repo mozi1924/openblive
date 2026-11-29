@@ -9,6 +9,7 @@ openblive-core.workspace = true
 
 anyhow.workspace = true
 edge-tts-rust.workspace = true
+futures-util.workspace = true
 log.workspace = true
 rodio.workspace = true
 serde.workspace = true

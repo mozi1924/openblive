@@ -1204,6 +1204,14 @@ pub async fn start_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState
         return Ok(start_result);
     }
 
+    let tts_enabled = {
+        let runtime = state.runtime.lock().await;
+        runtime.config.tts_enabled
+    };
+    if tts_enabled {
+        openblive_tts::warmup_tts();
+    }
+
     let danmu_result = start_danmu_monitor_inner(host, state)
         .await
         .unwrap_or_else(|error| {

@@ -178,6 +178,7 @@ pub(crate) async fn start_danmu_monitor_inner(
 
     let host_for_guard = Arc::clone(host);
     let state_for_guard = state.clone();
+    let tts_enabled = runtime.config.tts_enabled;
     runtime.danmu_task = Some(tokio::spawn(async move {
         let _guard = DanmuTaskGuard {
             host: host_for_guard,
@@ -193,6 +194,11 @@ pub(crate) async fn start_danmu_monitor_inner(
         })
         .await;
     }));
+    drop(runtime);
+
+    if tts_enabled {
+        openblive_tts::warmup_tts();
+    }
 
     Ok(json!({
         "started": true,

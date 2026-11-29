@@ -394,7 +394,11 @@ pub async fn set_app_config(
     endpoints::set_runtime_overrides_from_config(&runtime.config);
     runtime.config.obs_ws_enabled = runtime.config.live_control_mode == "obs_ws";
     save_config(&state.config_path, &runtime.config, &state.master_key);
+    let should_warmup_tts = req.key == "tts_enabled" && runtime.config.tts_enabled;
     drop(runtime);
+    if should_warmup_tts {
+        openblive_tts::warmup_tts();
+    }
     ensure_obs_ws_keepalive_task(state.clone()).await;
     crate::ws_server::sync_ws_server_from_config(Arc::clone(host), state).await;
     Ok(wrap_ok(json!({})))
@@ -412,7 +416,12 @@ pub async fn set_app_configs(
     endpoints::set_runtime_overrides_from_config(&runtime.config);
     runtime.config.obs_ws_enabled = runtime.config.live_control_mode == "obs_ws";
     save_config(&state.config_path, &runtime.config, &state.master_key);
+    let should_warmup_tts =
+        req.values.contains_key("tts_enabled") && runtime.config.tts_enabled;
     drop(runtime);
+    if should_warmup_tts {
+        openblive_tts::warmup_tts();
+    }
     ensure_obs_ws_keepalive_task(state.clone()).await;
     crate::ws_server::sync_ws_server_from_config(Arc::clone(host), state).await;
     Ok(wrap_ok(json!({})))

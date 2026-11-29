@@ -1,29 +1,66 @@
 use anyhow::{anyhow, Result};
-use edge_tts_rust::{EdgeTtsClient, SpeakOptions, DEFAULT_OUTPUT_FORMAT_MP3};
+use edge_tts_rust::{EdgeTtsClient, SpeakOptions, SynthesisEvent, DEFAULT_OUTPUT_FORMAT_MP3};
+use futures_util::StreamExt;
+use rodio::{Decoder, Source};
+use std::collections::VecDeque;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
-use super::player::play_audio;
+use super::player::{play_pcm_stream, PcmStreamSource};
 use super::types::TtsSpeechTask;
 
-static CLIENT_CACHE: OnceLock<Arc<Mutex<Option<EdgeTtsClient>>>> = OnceLock::new();
+const WS_POOL_SIZE: usize = 2;
+const WS_IDLE_TTL: Duration = Duration::from_secs(30);
 
-pub fn get_client_cache() -> &'static Arc<Mutex<Option<EdgeTtsClient>>> {
+type CachedClient = Option<(EdgeTtsClient, Instant)>;
+
+static CLIENT_CACHE: OnceLock<Arc<Mutex<CachedClient>>> = OnceLock::new();
+
+fn get_client_cache() -> &'static Arc<Mutex<CachedClient>> {
     CLIENT_CACHE.get_or_init(|| Arc::new(Mutex::new(None)))
+}
+
+fn build_client() -> Result<EdgeTtsClient> {
+    let has_runtime = tokio::runtime::Handle::try_current().is_ok();
+    EdgeTtsClient::builder()
+        .default_output_format(DEFAULT_OUTPUT_FORMAT_MP3)
+        .ws_pool_size(WS_POOL_SIZE)
+        .ws_idle_ttl(WS_IDLE_TTL)
+        .ws_warmup(has_runtime)
+        .request_chunk_reuse(true)
+        .build()
+        .map_err(|e| anyhow!("Failed to init EdgeTtsClient: {e}"))
 }
 
 pub fn get_or_create_client() -> Result<EdgeTtsClient> {
     let cache = get_client_cache();
     let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(ref client) = *guard {
+    if let Some((ref client, ref mut last_activity)) = *guard {
+        *last_activity = Instant::now();
         return Ok(client.clone());
     }
-    let new_client = EdgeTtsClient::builder()
-        .default_output_format(DEFAULT_OUTPUT_FORMAT_MP3)
-        .build()
-        .map_err(|e| anyhow!("Failed to init EdgeTtsClient: {e}"))?;
-    *guard = Some(new_client.clone());
+    let new_client = build_client()?;
+    *guard = Some((new_client.clone(), Instant::now()));
     Ok(new_client)
+}
+
+/// Pre-warms the shared Edge TTS WebSocket connection pool when idle or expired.
+/// Idempotent within `WS_IDLE_TTL` so repeated triggers (e.g. live start + danmu
+/// monitor start) do not recreate the pool or spawn redundant connections.
+pub fn warmup_client() -> Result<()> {
+    let cache = get_client_cache();
+    let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((_, last_activity)) = *guard {
+        if last_activity.elapsed() < WS_IDLE_TTL {
+            return Ok(());
+        }
+    }
+    let new_client = build_client()?;
+    *guard = Some((new_client, Instant::now()));
+    Ok(())
 }
 
 pub(crate) fn build_speak_options(task: &TtsSpeechTask) -> SpeakOptions {
@@ -53,32 +90,301 @@ pub(crate) fn build_speak_options(task: &TtsSpeechTask) -> SpeakOptions {
     }
 }
 
+struct ByteBufferState {
+    queue: VecDeque<u8>,
+    eof: bool,
+    aborted: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct StreamingByteBuffer {
+    inner: Arc<(Mutex<ByteBufferState>, Condvar)>,
+}
+
+impl StreamingByteBuffer {
+    pub(crate) fn new() -> Self {
+        Self {
+            inner: Arc::new((
+                Mutex::new(ByteBufferState {
+                    queue: VecDeque::new(),
+                    eof: false,
+                    aborted: false,
+                }),
+                Condvar::new(),
+            )),
+        }
+    }
+
+    pub(crate) fn push(&self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        let (lock, cv) = &*self.inner;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        if !state.aborted {
+            state.queue.extend(bytes);
+            cv.notify_all();
+        }
+    }
+
+    pub(crate) fn finish(&self) {
+        let (lock, cv) = &*self.inner;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        state.eof = true;
+        cv.notify_all();
+    }
+
+    pub(crate) fn abort(&self) {
+        let (lock, cv) = &*self.inner;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        state.aborted = true;
+        state.queue.clear();
+        cv.notify_all();
+    }
+
+    pub(crate) fn reader(&self) -> StreamingByteReader {
+        StreamingByteReader {
+            buffer: self.clone(),
+        }
+    }
+}
+
+pub(crate) struct StreamingByteReader {
+    buffer: StreamingByteBuffer,
+}
+
+impl Read for StreamingByteReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+
+        let (lock, cv) = &*self.buffer.inner;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        loop {
+            if state.aborted {
+                return Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "TTS byte stream aborted",
+                ));
+            }
+            if !state.queue.is_empty() {
+                let available = state.queue.len().min(buf.len());
+                let (first, second) = state.queue.as_slices();
+                let first_len = available.min(first.len());
+                buf[..first_len].copy_from_slice(&first[..first_len]);
+                if available > first_len {
+                    let second_len = available - first_len;
+                    buf[first_len..available].copy_from_slice(&second[..second_len]);
+                }
+                state.queue.drain(..available);
+                return Ok(available);
+            }
+            if state.eof {
+                return Ok(0);
+            }
+            state = cv.wait(state).unwrap_or_else(|p| p.into_inner());
+        }
+    }
+}
+
+impl Seek for StreamingByteReader {
+    fn seek(&mut self, _pos: SeekFrom) -> io::Result<u64> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "StreamingByteReader does not support seeking",
+        ))
+    }
+}
+
+fn decode_and_stream_pcm(
+    reader: StreamingByteReader,
+    epoch: u64,
+    play_epoch: &'static AtomicU64,
+    device_name: String,
+    volume: u8,
+    playback_started_tx: oneshot::Sender<oneshot::Receiver<()>>,
+) -> Result<()> {
+    if epoch != play_epoch.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+
+    let mut decoder = match Decoder::builder()
+        .with_data(reader)
+        .with_hint("mp3")
+        .with_mime_type("audio/mpeg")
+        .with_seekable(false)
+        .build()
+    {
+        Ok(dec) => dec,
+        Err(err) => {
+            if epoch != play_epoch.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            return Err(anyhow!("Failed to create streaming MP3 decoder: {err}"));
+        }
+    };
+
+    let channels = decoder.channels();
+    let sample_rate = decoder.sample_rate();
+    let ch = channels.get() as usize;
+
+    // Pre-buffer ~100ms of frame-aligned PCM before starting playback to absorb
+    // initial WebSocket jitter without starving the real-time audio thread.
+    let prebuffer_samples = ((sample_rate.get() as usize) / 10).max(1) * ch;
+    let mut initial = Vec::with_capacity(prebuffer_samples);
+    while initial.len() < prebuffer_samples {
+        if epoch != play_epoch.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        match decoder.next() {
+            Some(sample) => initial.push(sample),
+            None => break,
+        }
+    }
+
+    if initial.is_empty() {
+        if epoch != play_epoch.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        return Err(anyhow!("TTS returned no audio"));
+    }
+
+    let (pcm_tx, pcm_rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(64);
+    let (source, done_rx) = PcmStreamSource::new(
+        channels,
+        sample_rate,
+        initial,
+        pcm_rx,
+        epoch,
+        play_epoch,
+    );
+
+    play_pcm_stream(source, epoch, play_epoch, &device_name, volume)?;
+    let _ = playback_started_tx.send(done_rx);
+
+    let chunk_samples = 2048 * ch;
+    let mut buf = Vec::with_capacity(chunk_samples);
+    for sample in decoder {
+        if epoch != play_epoch.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        buf.push(sample);
+        if buf.len() >= chunk_samples {
+            let chunk = std::mem::replace(&mut buf, Vec::with_capacity(chunk_samples));
+            if pcm_tx.send(chunk).is_err() {
+                return Ok(());
+            }
+        }
+    }
+
+    if !buf.is_empty() && epoch == play_epoch.load(Ordering::SeqCst) {
+        let _ = pcm_tx.send(buf);
+    }
+
+    Ok(())
+}
+
 pub async fn process_speech_task(
     task: TtsSpeechTask,
     play_epoch: &'static AtomicU64,
 ) -> Result<()> {
+    if task.epoch != play_epoch.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+
     let client = get_or_create_client()?;
     let options = build_speak_options(&task);
 
-    // Do not expose the network stream directly to rodio. Rodio pulls samples on
-    // its real-time audio thread; a Read implementation that waits for the next
-    // websocket chunk can therefore starve the output callback and cause audible
-    // stutters. edge-tts-rust collects the websocket stream asynchronously here,
-    // then rodio receives an in-memory MP3 source with non-blocking reads.
-    let result = client
-        .synthesize(task.text.clone(), options)
+    let mut event_stream = client
+        .stream(task.text.clone(), options)
         .await
-        .map_err(|e| anyhow!("TTS synthesis error: {e}"))?;
+        .map_err(|e| anyhow!("TTS synthesis stream error: {e}"))?;
 
     if task.epoch != play_epoch.load(Ordering::SeqCst) {
         return Ok(());
     }
 
+    let byte_buf = StreamingByteBuffer::new();
+    let reader = byte_buf.reader();
+    let (playback_started_tx, playback_started_rx) = oneshot::channel();
+
     let device_name = task.device.clone();
     let volume = task.volume;
     let epoch = task.epoch;
 
-    play_audio(result.audio, epoch, play_epoch, &device_name, volume)?;
+    let decoder_handle = tokio::task::spawn_blocking(move || {
+        decode_and_stream_pcm(
+            reader,
+            epoch,
+            play_epoch,
+            device_name,
+            volume,
+            playback_started_tx,
+        )
+    });
+
+    let mut stream_err: Option<anyhow::Error> = None;
+    let mut aborted = false;
+
+    loop {
+        tokio::select! {
+            _ = crate::wait_for_epoch_change(epoch) => {
+                aborted = true;
+                byte_buf.abort();
+                break;
+            }
+            next_event = event_stream.next() => {
+                match next_event {
+                    Some(Ok(SynthesisEvent::Audio(chunk))) => {
+                        if !chunk.is_empty() {
+                            byte_buf.push(&chunk);
+                        }
+                    }
+                    Some(Ok(SynthesisEvent::Boundary(_))) => {}
+                    Some(Err(err)) => {
+                        stream_err = Some(anyhow!("TTS synthesis error: {err}"));
+                        byte_buf.finish();
+                        break;
+                    }
+                    None => {
+                        byte_buf.finish();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if aborted {
+        let _ = decoder_handle.await;
+        return Ok(());
+    }
+
+    let playback_done = async {
+        if let Ok(done_rx) = playback_started_rx.await {
+            let _ = done_rx.await;
+        }
+    };
+    tokio::pin!(playback_done);
+
+    tokio::select! {
+        _ = crate::wait_for_epoch_change(epoch) => {
+            byte_buf.abort();
+            let _ = decoder_handle.await;
+            return Ok(());
+        }
+        _ = &mut playback_done => {}
+    }
+
+    let decode_res = decoder_handle
+        .await
+        .map_err(|e| anyhow!("TTS decoder task panicked: {e}"))?;
+
+    if let Some(err) = stream_err {
+        return Err(err);
+    }
+    decode_res?;
 
     Ok(())
 }
@@ -87,8 +393,6 @@ pub async fn process_speech_task(
 mod tests {
     use super::*;
     use crate::types::TtsPriority;
-    use rodio::Decoder;
-    use std::io::Cursor;
 
     #[test]
     fn build_speak_options_requests_mp3_format() {
@@ -113,9 +417,67 @@ mod tests {
         );
     }
 
+    #[test]
+    fn streaming_byte_buffer_reads_across_chunks_and_eof() {
+        let buf = StreamingByteBuffer::new();
+        let mut reader = buf.reader();
+
+        let writer = buf.clone();
+        let handle = std::thread::spawn(move || {
+            writer.push(b"hello ");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            writer.push(b"world");
+            writer.finish();
+        });
+
+        let mut all = Vec::new();
+        reader.read_to_end(&mut all).expect("read_to_end should succeed");
+        handle.join().unwrap();
+        assert_eq!(all, b"hello world");
+    }
+
+    #[test]
+    fn streaming_byte_buffer_abort_unblocks_reader() {
+        let buf = StreamingByteBuffer::new();
+        let mut reader = buf.reader();
+
+        let aborter = buf.clone();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            aborter.abort();
+        });
+
+        let mut out = [0u8; 16];
+        let err = reader.read(&mut out).expect_err("abort should error");
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+        handle.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn warmup_client_is_idempotent_and_reused() {
+        warmup_client().expect("first warmup should succeed");
+        let cached_at_first = {
+            let guard = get_client_cache().lock().unwrap();
+            guard.as_ref().expect("client should be cached").1
+        };
+
+        std::thread::sleep(Duration::from_millis(5));
+        warmup_client().expect("second warmup within TTL should be idempotent");
+        let cached_at_second = {
+            let guard = get_client_cache().lock().unwrap();
+            guard.as_ref().expect("client should stay cached").1
+        };
+        assert_eq!(
+            cached_at_first, cached_at_second,
+            "idempotent warmup should keep existing client pool without recreating it"
+        );
+
+        let _client = get_or_create_client().expect("cached client should be reusable");
+    }
+
     #[tokio::test]
     #[ignore = "hits live Microsoft Edge TTS endpoint over network"]
-    async fn live_edge_tts_synthesizes_decodable_mp3() {
+    async fn live_edge_tts_streams_decodable_mp3() {
         let client = get_or_create_client().expect("EdgeTtsClient should initialize");
         let task = TtsSpeechTask {
             text: "这是一条直播信息流朗读测试消息。".to_string(),
@@ -130,14 +492,41 @@ mod tests {
             epoch: 1,
         };
         let options = build_speak_options(&task);
-        let result = client
-            .synthesize(task.text, options)
+        let mut stream = client
+            .stream(task.text, options)
             .await
-            .expect("live Edge TTS synthesis should succeed");
-        assert!(!result.audio.is_empty(), "synthesized audio should not be empty");
-        assert!(
-            Decoder::new_mp3(Cursor::new(result.audio)).is_ok(),
-            "synthesized audio should decode as valid MP3"
-        );
+            .expect("live Edge TTS stream should start");
+
+        let byte_buf = StreamingByteBuffer::new();
+        let reader = byte_buf.reader();
+        let feeder_buf = byte_buf.clone();
+        let feeder = tokio::spawn(async move {
+            let mut total_bytes = 0usize;
+            while let Some(event) = stream.next().await {
+                if let SynthesisEvent::Audio(chunk) = event.expect("stream event should succeed") {
+                    total_bytes += chunk.len();
+                    feeder_buf.push(&chunk);
+                }
+            }
+            feeder_buf.finish();
+            total_bytes
+        });
+
+        let sample_count = tokio::task::spawn_blocking(move || {
+            let decoder = Decoder::builder()
+                .with_data(reader)
+                .with_hint("mp3")
+                .with_mime_type("audio/mpeg")
+                .with_seekable(false)
+                .build()
+                .expect("streaming MP3 decoder should initialize");
+            decoder.count()
+        })
+        .await
+        .expect("decoder task should join");
+
+        let total_bytes = feeder.await.expect("feeder task should join");
+        assert!(total_bytes > 0, "streamed audio should not be empty");
+        assert!(sample_count > 0, "decoded PCM should contain samples");
     }
 }

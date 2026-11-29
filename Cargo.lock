@@ -3665,6 +3665,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "edge-tts-rust",
+ "futures-util",
  "log",
  "openblive-core",
  "rodio",

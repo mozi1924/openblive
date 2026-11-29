@@ -17,7 +17,31 @@ type PlaybackCallback = Arc<dyn Fn(bool, &str) + Send + Sync>;
 
 static PLAYBACK_CALLBACK: OnceLock<PlaybackCallback> = OnceLock::new();
 static PLAY_EPOCH: AtomicU64 = AtomicU64::new(0);
+static PLAY_EPOCH_NOTIFY: OnceLock<tokio::sync::Notify> = OnceLock::new();
 static WORKER_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn epoch_notify() -> &'static tokio::sync::Notify {
+    PLAY_EPOCH_NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+
+pub(crate) fn bump_play_epoch() -> u64 {
+    let next = PLAY_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
+    epoch_notify().notify_waiters();
+    next
+}
+
+pub(crate) async fn wait_for_epoch_change(expected_epoch: u64) {
+    let notify = epoch_notify();
+    loop {
+        let notified = notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if PLAY_EPOCH.load(Ordering::SeqCst) != expected_epoch {
+            return;
+        }
+        notified.await;
+    }
+}
 
 pub fn set_playback_callback(cb: PlaybackCallback) {
     let _ = PLAYBACK_CALLBACK.set(cb);
@@ -30,10 +54,17 @@ fn emit_playback_state(playing: bool, source: &str) {
 }
 
 pub fn stop_tts() {
-    PLAY_EPOCH.fetch_add(1, Ordering::SeqCst);
+    bump_play_epoch();
     player::stop_current_sink();
     queue::TtsQueueManager::global().clear();
     emit_playback_state(false, "test");
+}
+
+pub fn warmup_tts() {
+    init_tts_worker();
+    if let Err(err) = engine::warmup_client() {
+        log::warn!("[tts] warmup failed: {err}");
+    }
 }
 
 pub fn init_tts_worker() {
@@ -48,7 +79,8 @@ pub fn init_tts_worker() {
             if task.text.trim().is_empty() {
                 continue;
             }
-            if task.epoch != PLAY_EPOCH.load(Ordering::SeqCst) {
+            let task_epoch = task.epoch;
+            if task_epoch != PLAY_EPOCH.load(Ordering::SeqCst) {
                 continue;
             }
             emit_playback_state(true, &task.source);
@@ -56,7 +88,9 @@ pub fn init_tts_worker() {
             if let Err(err) = engine::process_speech_task(task, &PLAY_EPOCH).await {
                 log::warn!("[tts] speech processing error: {err}");
             }
-            emit_playback_state(false, &source);
+            if task_epoch == PLAY_EPOCH.load(Ordering::SeqCst) {
+                emit_playback_state(false, &source);
+            }
         }
     });
 }
@@ -94,7 +128,7 @@ pub fn enqueue_speech_with_priority(
 
 pub fn enqueue_test_speech(config: &PersistConfig, custom_text: Option<String>) {
     init_tts_worker();
-    let epoch = PLAY_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let epoch = bump_play_epoch();
     player::stop_current_sink();
 
     let text = custom_text
