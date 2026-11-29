@@ -266,7 +266,10 @@ pub async fn load_saved_config(state: &AppState) -> CmdResult {
             .map(|user| (user.uid.clone(), user.cookie.clone()))
     };
     if let Some((uid, mut cookie)) = current {
-        common::enrich_device_identity_for_uid(state, &uid, &mut cookie).await;
+        let state_bg = state.clone();
+        tokio::spawn(async move {
+            common::enrich_device_identity_for_uid(&state_bg, &uid, &mut cookie).await;
+        });
     }
     let user = {
         let runtime = state.runtime.lock().await;

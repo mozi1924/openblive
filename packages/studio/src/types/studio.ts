@@ -214,6 +214,7 @@ export type StreamInfo = {
     addr?: string;
     code?: string;
   };
+  primary?: StreamEndpoint | null;
   endpoints?: StreamEndpoint[];
   protocols?: unknown[];
   primary_protocol?: string;

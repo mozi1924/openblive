@@ -34,6 +34,7 @@ export const backendZhCN: Record<string, string> = {
   "i18n.live.error.fetch_time_shift_failed": "获取推流延迟失败",
   "i18n.live.error.update_time_shift_failed": "更新推流延迟失败",
   "i18n.live.error.obs_stream_context_missing": "未获取到推流地址或推流密钥，无法执行 OBS WS 联动",
+  "i18n.live.error.obs_rtmpsrt_unsupported": "OBS WebSocket 暂不支持 B 站私有 rtmpsrt:// 协议，请切换为 RTMP 或使用命令行联动",
   "i18n.live.error.start_linkage_failed_with_rollback": "开播联动失败，已尝试回滚开播状态",
   "i18n.live.error.stop_live_failed": "停播失败",
   "i18n.live.error.send_danmu_failed": "发送失败",
@@ -197,6 +198,8 @@ export const backendEnUS: Record<string, string> = {
   "i18n.live.error.update_time_shift_failed": "Failed to update stream time-shift delay",
   "i18n.live.error.obs_stream_context_missing":
     "Stream URL or stream code is missing, OBS WS linkage cannot be executed",
+  "i18n.live.error.obs_rtmpsrt_unsupported":
+    "OBS WebSocket does not support Bilibili's proprietary rtmpsrt:// scheme; switch to RTMP or use Command linkage",
   "i18n.live.error.start_linkage_failed_with_rollback":
     "Start-live linkage failed, rollback was attempted",
   "i18n.live.error.stop_live_failed": "Failed to stop live",

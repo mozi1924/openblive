@@ -8,15 +8,18 @@ use super::danmu::start_danmu_monitor_inner;
 use super::linkage::{
     apply_command_template, build_command_template_context, build_primary_push_fallback_context,
     empty_command_template_context, normalize_live_control_mode, obs_ws_start_stream,
-    obs_ws_stop_stream, rewrite_stream_server_host, spawn_shell_command,
-    spawn_shell_command_checked,
+    obs_ws_stop_stream, resolve_obs_stream_settings, rewrite_stream_server_host,
+    spawn_shell_command, spawn_shell_command_checked,
 };
 use super::profile::push_recent_area;
 use super::profile_sync::sync_live_status_runtime;
 use super::session::{
     apply_live_session_identity, clear_live_session_identity, resolve_current_auth_context,
 };
-use super::stream::{collect_stream_endpoints, select_primary_endpoint};
+use super::stream::{
+    collect_stream_endpoints, is_srt_protocol, select_primary_endpoint_for_mode,
+    summarize_endpoints_masked,
+};
 use crate::state::AppState;
 use crate::state_event::{emit_runtime_snapshot, emit_studio_state_event};
 use openblive_bili::bili::livehime_sign;
@@ -33,8 +36,6 @@ use openblive_core::response::wrap_ok;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-
-const SPEED_TEST_BUILD: &str = "7120300";
 
 async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
     let local_ts = jiff::Timestamp::now().as_second().to_string();
@@ -54,16 +55,36 @@ async fn resolve_start_live_ts(state: &AppState, cookie: &str) -> String {
         .unwrap_or(local_ts)
 }
 
+fn select_srt_speed_test_ip(response: &serde_json::Value) -> Option<String> {
+    response["data"]["nodes"].as_array().and_then(|nodes| {
+        nodes.iter().find_map(|node| {
+            let protocol = node["protocol"].as_str().unwrap_or("").trim();
+            let ip = node["ip"].as_str().unwrap_or("").trim();
+            let addr = node["addr"].as_str().unwrap_or("").trim();
+            let addr_lower = addr.to_ascii_lowercase();
+            let valid_addr = addr.is_empty()
+                || addr_lower.starts_with("srt://")
+                || addr_lower.starts_with("rtmpsrt://");
+            if is_srt_protocol(protocol) && !ip.is_empty() && valid_addr {
+                Some(ip.to_string())
+            } else {
+                None
+            }
+        })
+    })
+}
+
 async fn fetch_srt_recommendation_ip(
     state: &AppState,
     cookie: &str,
     room_id: &str,
     area: u64,
+    build: u64,
 ) -> Option<String> {
     let params = [
         ("room_id", room_id.to_string()),
         ("platform", live_platform()),
-        ("build", SPEED_TEST_BUILD.to_string()),
+        ("build", build.to_string()),
         ("area_v2_id", area.to_string()),
         ("free_tab", "0".to_string()),
     ];
@@ -93,24 +114,17 @@ async fn fetch_srt_recommendation_ip(
         return None;
     }
 
-    response["data"]["nodes"]
+    let node_count = response["data"]["nodes"]
         .as_array()
-        .and_then(|nodes| {
-            nodes.iter().find_map(|node| {
-                let protocol = node["protocol"].as_str().unwrap_or("").trim();
-                let ip = node["ip"].as_str().unwrap_or("").trim();
-                let addr = node["addr"].as_str().unwrap_or("").trim();
-                if (protocol.eq_ignore_ascii_case("srt")
-                    || protocol.eq_ignore_ascii_case("rtmpsrt"))
-                    && !ip.is_empty()
-                    && addr.to_ascii_lowercase().starts_with("rtmpsrt://")
-                {
-                    Some(ip.to_string())
-                } else {
-                    None
-                }
-            })
-        })
+        .map(Vec::len)
+        .unwrap_or(0);
+    let selected = select_srt_speed_test_ip(&response);
+    log::info!(
+        "[live][srt] speed test nodes={}, matched_srt_ip={}",
+        node_count,
+        selected.is_some()
+    );
+    selected
 }
 
 async fn build_signed_stop_live_form(
@@ -287,9 +301,19 @@ async fn request_start_live(
     prefer_protocol: &str,
     force_refresh_identity: bool,
 ) -> Result<(serde_json::Value, String, u64), String> {
-    let ts = resolve_start_live_ts(state, cookie).await;
     let (version, build, _) = resolve_live_client_version(state, force_refresh_identity).await;
     let platform = live_platform();
+    let wants_srt = matches!(
+        prefer_protocol.trim().to_ascii_lowercase().as_str(),
+        "srt_fallback_rtmp" | "srt_only"
+    );
+    let (ts, srt_ip) = tokio::join!(resolve_start_live_ts(state, cookie), async {
+        if wants_srt {
+            fetch_srt_recommendation_ip(state, cookie, room_id, area, build).await
+        } else {
+            None
+        }
+    });
 
     let mut form = BTreeMap::new();
     form.insert("room_id".into(), room_id.to_string());
@@ -299,14 +323,9 @@ async fn request_start_live(
     form.insert("csrf_token".into(), csrf.to_string());
     form.insert("csrf".into(), csrf.to_string());
 
-    if matches!(
-        prefer_protocol.trim().to_ascii_lowercase().as_str(),
-        "srt_fallback_rtmp" | "srt_only"
-    ) {
-        if let Some(ip) = fetch_srt_recommendation_ip(state, cookie, room_id, area).await {
-            form.insert("recommend_protocol".into(), "srt".to_string());
-            form.insert("recommend_ip".into(), ip);
-        }
+    if let Some(ip) = srt_ip {
+        form.insert("recommend_protocol".into(), "srt".to_string());
+        form.insert("recommend_ip".into(), ip);
     }
 
     let signed = livehime_sign(&form, true, &version, build, &platform, &ts);
@@ -551,11 +570,22 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
     }
 
     let stream_data = &response["data"];
-    let (force_custom_push_url, custom_push_url) = {
+    let (
+        force_custom_push_url,
+        custom_push_url,
+        live_control_mode,
+        obs_ws_url,
+        obs_ws_password,
+        start_command_template,
+    ) = {
         let runtime = state.runtime.lock().await;
         (
             runtime.config.force_custom_push_url,
             runtime.config.custom_push_url.clone(),
+            normalize_live_control_mode(&runtime.config.live_control_mode).to_string(),
+            runtime.config.obs_ws_url.clone(),
+            runtime.config.obs_ws_password.clone(),
+            runtime.config.on_live_start_command.clone(),
         )
     };
 
@@ -568,7 +598,16 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
             }
         }
     }
-    let (primary, srt_fallback_used) = select_primary_endpoint(&endpoints, &prefer_protocol);
+    let (primary, srt_fallback_used) =
+        select_primary_endpoint_for_mode(&endpoints, &prefer_protocol, &live_control_mode);
+    log::info!(
+        "[live][stream] mode={}, prefer={}, primary={}, srt_fallback_used={}, endpoints=[{}]",
+        live_control_mode,
+        prefer_protocol,
+        primary.as_ref().map(|item| item.protocol.as_str()).unwrap_or("none"),
+        srt_fallback_used,
+        summarize_endpoints_masked(&endpoints),
+    );
     if prefer_protocol.trim().eq_ignore_ascii_case("srt_only") && primary.is_none() {
         let rollback_form =
             build_signed_stop_live_form(state, &room_id_for_rollback, &csrf_for_rollback).await;
@@ -588,23 +627,10 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
         .map(build_command_template_context)
         .unwrap_or_else(empty_command_template_context);
 
-    let (live_control_mode, obs_ws_url, obs_ws_password, start_command_template) = {
-        let runtime = state.runtime.lock().await;
-        (
-            normalize_live_control_mode(&runtime.config.live_control_mode).to_string(),
-            runtime.config.obs_ws_url.clone(),
-            runtime.config.obs_ws_password.clone(),
-            runtime.config.on_live_start_command.clone(),
-        )
-    };
-
     let linkage_result = match live_control_mode.as_str() {
-        "obs_ws" => {
-            if primary_context.server.trim().is_empty()
-                || primary_context.stream_code.trim().is_empty()
-            {
-                Err("i18n.live.error.obs_stream_context_missing".to_string())
-            } else {
+        "obs_ws" => match resolve_obs_stream_settings(&primary_context) {
+            Err(err) => Err(err),
+            Ok(_) => {
                 let obs_ws_url_bg = obs_ws_url.clone();
                 let obs_ws_password_bg = obs_ws_password.clone();
                 let primary_context_bg = primary_context.clone();
@@ -621,7 +647,7 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
                 });
                 Ok(())
             }
-        }
+        },
         "command" => {
             if start_command_template.trim().is_empty() {
                 Err("i18n.live.error.command_start_template_missing".to_string())
@@ -630,9 +656,10 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
                 match spawn_shell_command_checked(&command).await {
                     Ok(()) => Ok(()),
                     Err(first_error) => {
-                        if let Some(fallback_context) =
-                            build_primary_push_fallback_context(&primary_context)
-                        {
+                        if let Some(fallback_context) = build_primary_push_fallback_context(
+                            &primary_context,
+                            Some(custom_push_url.as_str()),
+                        ) {
                             let fallback_command =
                                 apply_command_template(&start_command_template, &fallback_context)?;
                             match spawn_shell_command_checked(&fallback_command).await {
@@ -729,6 +756,7 @@ pub(crate) async fn start_live_inner(host: &Arc<dyn RuntimeHost>, state: &AppSta
             "addr": primary_addr,
             "code": primary_code
         },
+        "primary": primary,
         "protocols": stream_data["protocols"],
         "endpoints": endpoints,
         "primary_protocol": primary.as_ref().map(|item| item.protocol.clone()).unwrap_or_default(),
@@ -1348,8 +1376,64 @@ pub async fn stop_live_flow_inner(host: &Arc<dyn RuntimeHost>, state: &AppState)
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_live_time_ts, should_replace_stop_summary};
+    use super::{parse_live_time_ts, select_srt_speed_test_ip, should_replace_stop_summary};
     use openblive_core::models::StopLiveSummaryRecord;
+    use serde_json::json;
+
+    #[test]
+    fn select_srt_speed_test_ip_supports_srt_and_rtmpsrt_nodes() {
+        let srt_resp = json!({
+            "code": 0,
+            "data": {
+                "nodes": [
+                    { "protocol": "rtmp", "ip": "1.1.1.1", "addr": "rtmp://1.1.1.1/live/" },
+                    { "protocol": "srt", "ip": "2.2.2.2", "addr": "srt://2.2.2.2:6000" }
+                ]
+            }
+        });
+        assert_eq!(select_srt_speed_test_ip(&srt_resp).as_deref(), Some("2.2.2.2"));
+
+        let rtmpsrt_resp = json!({
+            "code": 0,
+            "data": {
+                "nodes": [
+                    { "protocol": "RTMPSRT", "ip": "3.3.3.3", "addr": "rtmpsrt://3.3.3.3:7000" }
+                ]
+            }
+        });
+        assert_eq!(select_srt_speed_test_ip(&rtmpsrt_resp).as_deref(), Some("3.3.3.3"));
+
+        let empty_addr_resp = json!({
+            "code": 0,
+            "data": {
+                "nodes": [
+                    { "protocol": "srt", "ip": "4.4.4.4", "addr": "" }
+                ]
+            }
+        });
+        assert_eq!(select_srt_speed_test_ip(&empty_addr_resp).as_deref(), Some("4.4.4.4"));
+
+        let rtmp_only_resp = json!({
+            "code": 0,
+            "data": {
+                "nodes": [
+                    { "protocol": "rtmp", "ip": "5.5.5.5", "addr": "rtmp://5.5.5.5/live/" }
+                ]
+            }
+        });
+        assert_eq!(select_srt_speed_test_ip(&rtmp_only_resp), None);
+
+        let missing_ip_resp = json!({
+            "code": 0,
+            "data": {
+                "nodes": [
+                    { "protocol": "srt", "ip": "   ", "addr": "srt://6.6.6.6:6000" },
+                    { "protocol": "srt", "addr": "srt://7.7.7.7:6000" }
+                ]
+            }
+        });
+        assert_eq!(select_srt_speed_test_ip(&missing_ip_resp), None);
+    }
 
     #[test]
     fn parses_live_time_timestamps_and_datetime_strings() {

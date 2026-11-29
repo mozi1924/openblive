@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
 import { studioApi } from "../../services/studioApi";
 import type { ConfirmRequestPayload } from "../../types/confirm";
@@ -63,6 +63,9 @@ export function useLiveBroadcastActions({
   loadLinkageStatus,
   pendingLiveFlowHintSkipRef,
 }: UseLiveBroadcastActionsParams) {
+  const liveFlowInFlightRef = useRef<"start" | "stop" | null>(null);
+  const [liveFlowPending, setLiveFlowPending] = useState<"start" | "stop" | null>(null);
+
   const resolveFaceQrImage = useCallback(async (qr: string) => {
     const content = qr.trim();
     if (!content) {
@@ -89,6 +92,9 @@ export function useLiveBroadcastActions({
   }, []);
 
   const startLive = useCallback(async (source: StartLiveSource = "manual") => {
+    if (liveFlowInFlightRef.current !== null) {
+      return;
+    }
     const requestUid = activeUidRef.current;
     if (source === "tray") {
       setActiveTab("stream");
@@ -121,6 +127,8 @@ export function useLiveBroadcastActions({
       return;
     }
 
+    liveFlowInFlightRef.current = "start";
+    setLiveFlowPending("start");
     pendingLiveFlowHintSkipRef.current = "start";
     try {
       const res = await studioApi.startLiveFlow();
@@ -134,6 +142,33 @@ export function useLiveBroadcastActions({
         saveLiveStreamInfoCache(activeUidRef.current, streamInfo);
         setRecentAreas(flow?.recent_areas || []);
         append(t(localeSetting, "ui.ctrl.start_live_ok"), "success");
+        if (streamInfo?.srt_fallback_used) {
+          append(t(localeSetting, "ui.ctrl.srt_fallback_rtmp"), "warn");
+        }
+        const detectedProtocols = Array.from(
+          new Set(
+            (streamInfo?.endpoints || [])
+              .map((ep) => ep.protocol.trim().toUpperCase())
+              .filter(Boolean),
+          ),
+        );
+        const primaryProtocol = (
+          streamInfo?.primary_protocol ||
+          detectedProtocols[0] ||
+          ""
+        )
+          .trim()
+          .toUpperCase();
+        if (primaryProtocol || detectedProtocols.length > 0) {
+          append(
+            tf(localeSetting, "ui.ctrl.stream_protocols_detected", {
+              primary: primaryProtocol || "-",
+              protocols: detectedProtocols.join(", ") || primaryProtocol || "-",
+            }),
+            "info",
+            { notify: false },
+          );
+        }
         const danmuStarted = Boolean(flow?.danmu_monitor_started);
         const danmuMsg = resolveBackendMessage(flow?.danmu_monitor_msg || "", localeSetting);
         if (danmuStarted) {
@@ -147,8 +182,7 @@ export function useLiveBroadcastActions({
             append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: danmuMsg }), "warn");
           }
         }
-        await refreshSession();
-        await loadLinkageStatus();
+        await Promise.all([refreshSession(), loadLinkageStatus()]);
         return;
       }
 
@@ -192,6 +226,8 @@ export function useLiveBroadcastActions({
       await loadLinkageStatus();
     } finally {
       pendingLiveFlowHintSkipRef.current = null;
+      liveFlowInFlightRef.current = null;
+      setLiveFlowPending(null);
     }
   }, [
     activeUidRef,
@@ -216,6 +252,9 @@ export function useLiveBroadcastActions({
   ]);
 
   const stopLive = useCallback(async (source: "manual" | "tray" = "manual") => {
+    if (liveFlowInFlightRef.current !== null) {
+      return;
+    }
     const requestUid = activeUidRef.current;
     if (source === "tray") {
       setActiveTab("stream");
@@ -230,6 +269,8 @@ export function useLiveBroadcastActions({
     if (!confirmed) {
       return;
     }
+    liveFlowInFlightRef.current = "stop";
+    setLiveFlowPending("stop");
     pendingLiveFlowHintSkipRef.current = "stop";
     try {
       const res = await studioApi.stopLiveFlow();
@@ -256,13 +297,11 @@ export function useLiveBroadcastActions({
       }
       if (res.code === 0) {
         clearLiveStreamInfoCache();
-        await refreshSession();
-        await loadLinkageStatus();
+        await Promise.all([refreshSession(), loadLinkageStatus()]);
         return;
       }
       setRtmp(null);
-      await refreshSession();
-      await loadLinkageStatus();
+      await Promise.all([refreshSession(), loadLinkageStatus()]);
     } catch (error) {
       append(
         tf(localeSetting, "ui.ctrl.stop_live_failed", {
@@ -271,10 +310,11 @@ export function useLiveBroadcastActions({
         "error",
       );
       setRtmp(null);
-      await refreshSession();
-      await loadLinkageStatus();
+      await Promise.all([refreshSession(), loadLinkageStatus()]);
     } finally {
       pendingLiveFlowHintSkipRef.current = null;
+      liveFlowInFlightRef.current = null;
+      setLiveFlowPending(null);
     }
   }, [
     activeUidRef,
@@ -386,6 +426,9 @@ export function useLiveBroadcastActions({
   );
 
   return {
+    state: {
+      liveFlowPending,
+    },
     actions: {
       startLive,
       stopLive,

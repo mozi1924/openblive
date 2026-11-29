@@ -113,6 +113,23 @@ impl BiliClient {
         Ok(request.send().await?.json().await?)
     }
 
+    pub async fn post_query_with_profile(
+        &self,
+        url: &str,
+        params: &[(&str, String)],
+        cookie_header: &str,
+        profile: RequestProfile,
+    ) -> Result<serde_json::Value> {
+        let mut request = self.http.post(url).query(params);
+        request = apply_profile_headers(request, profile);
+        let trimmed = cookie_header.trim();
+        if !trimmed.is_empty() {
+            let enriched = enrich_device_cookies(trimmed);
+            request = request.header(COOKIE, enriched);
+        }
+        Ok(request.send().await?.json().await?)
+    }
+
     pub async fn post_multipart_with_cookie(
         &self,
         url: &str,

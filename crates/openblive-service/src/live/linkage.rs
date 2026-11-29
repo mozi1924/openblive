@@ -1,4 +1,4 @@
-use super::stream::StreamEndpoint;
+use super::stream::{is_srt_protocol, StreamEndpoint};
 
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
@@ -39,11 +39,78 @@ pub(crate) fn empty_command_template_context() -> CommandTemplateContext {
     }
 }
 
+fn is_srt_context(context: &CommandTemplateContext) -> bool {
+    let server_lower = context.server.trim().to_ascii_lowercase();
+    is_srt_protocol(&context.protocol)
+        || server_lower.starts_with("srt://")
+        || server_lower.starts_with("rtmpsrt://")
+}
+
+fn extract_host_from_push_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(url) = Url::parse(trimmed) {
+        if let Some(host) = url.host_str() {
+            let host = host.trim();
+            if !host.is_empty() {
+                return Some(host.to_string());
+            }
+        }
+    }
+    let without_scheme = trimmed
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(trimmed);
+    let authority = without_scheme.split('/').next().unwrap_or("").trim();
+    let host_with_port = authority.rsplit('@').next().unwrap_or(authority).trim();
+    let host = host_with_port.split(':').next().unwrap_or("").trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
+pub(crate) fn resolve_obs_stream_settings(
+    context: &CommandTemplateContext,
+) -> Result<(String, String), String> {
+    if is_srt_context(context) {
+        let full_url = if !context.stream_url.trim().is_empty() {
+            context.stream_url.trim()
+        } else {
+            context.server.trim()
+        };
+        if full_url.is_empty() {
+            return Err("i18n.live.error.obs_stream_context_missing".to_string());
+        }
+        if full_url.to_ascii_lowercase().starts_with("rtmpsrt://") {
+            return Err("i18n.live.error.obs_rtmpsrt_unsupported".to_string());
+        }
+        return Ok((full_url.to_string(), String::new()));
+    }
+
+    let server = context.server.trim();
+    let key = context.stream_code.trim();
+    if server.is_empty() || key.is_empty() {
+        return Err("i18n.live.error.obs_stream_context_missing".to_string());
+    }
+    Ok((server.to_string(), key.to_string()))
+}
+
 pub(crate) fn build_primary_push_fallback_context(
     context: &CommandTemplateContext,
+    custom_push_url: Option<&str>,
 ) -> Option<CommandTemplateContext> {
-    let next_server = rewrite_stream_server_host(&context.server, OBS_PRIMARY_PUSH_HOST)?;
-    let next_stream_url = rewrite_stream_server_host(&context.stream_url, OBS_PRIMARY_PUSH_HOST)
+    if is_srt_context(context) {
+        return None;
+    }
+    let fallback_host = custom_push_url
+        .and_then(extract_host_from_push_url)
+        .unwrap_or_else(|| OBS_PRIMARY_PUSH_HOST.to_string());
+    let next_server = rewrite_stream_server_host(&context.server, &fallback_host)?;
+    let next_stream_url = rewrite_stream_server_host(&context.stream_url, &fallback_host)
         .unwrap_or_else(|| {
             if context.stream_code.trim().is_empty() {
                 next_server.clone()
@@ -421,6 +488,7 @@ pub(crate) async fn obs_ws_start_stream(
     password: &str,
     context: &CommandTemplateContext,
 ) -> Result<(), String> {
+    let (server, key) = resolve_obs_stream_settings(context)?;
     let _obs_linkage_guard = obs_linkage_lock().lock().await;
     ensure_tls_provider();
     let (ws, _) = tokio_tungstenite::connect_async(url)
@@ -429,7 +497,7 @@ pub(crate) async fn obs_ws_start_stream(
     let (mut write, mut read) = ws.split();
     obs_identify(&mut write, &mut read, password).await?;
 
-    obs_apply_stream_settings(&mut write, &mut read, &context.server, &context.stream_code).await?;
+    obs_apply_stream_settings(&mut write, &mut read, &server, &key).await?;
     obs_start_stream(&mut write, &mut read).await?;
     Ok(())
 }
@@ -465,7 +533,7 @@ pub async fn obs_ws_probe(url: &str, password: &str) -> Result<(), String> {
 mod tests {
     use super::{
         apply_command_template, build_command_template_context,
-        build_primary_push_fallback_context,
+        build_primary_push_fallback_context, resolve_obs_stream_settings,
         rewrite_stream_server_host, CommandTemplateContext, StreamEndpoint,
     };
 
@@ -546,15 +614,104 @@ mod tests {
                 .to_string(),
             protocol: "rtmp".to_string(),
         };
-        let fallback =
-            build_primary_push_fallback_context(&context).expect("fallback context should exist");
+        let fallback = build_primary_push_fallback_context(&context, None)
+            .expect("fallback context should exist");
         assert_eq!(fallback.server, "rtmp://live-push.bilivideo.com/live-bvc");
         assert_eq!(
             fallback.stream_url,
             "rtmp://live-push.bilivideo.com/live-bvc?streamname=live_1_2&key=abc"
         );
         assert_eq!(fallback.stream_code, context.stream_code);
+
+        let custom_fallback = build_primary_push_fallback_context(
+            &context,
+            Some("rtmp://custom-push.example.com/live-bvc/"),
+        )
+        .expect("custom fallback context should exist");
+        assert_eq!(
+            custom_fallback.server,
+            "rtmp://custom-push.example.com/live-bvc"
+        );
+        assert_eq!(
+            custom_fallback.stream_url,
+            "rtmp://custom-push.example.com/live-bvc?streamname=live_1_2&key=abc"
+        );
     }
 
+    #[test]
+    fn build_primary_push_fallback_context_skips_srt_and_rtmpsrt() {
+        let srt_context = CommandTemplateContext {
+            server: "srt://srt.example.com:6000".to_string(),
+            stream_code: "streamid=#!::r=live_1".to_string(),
+            stream_url: "srt://srt.example.com:6000?streamid=#!::r=live_1".to_string(),
+            protocol: "srt".to_string(),
+        };
+        assert!(build_primary_push_fallback_context(&srt_context, None).is_none());
 
+        let rtmpsrt_context = CommandTemplateContext {
+            server: "rtmpsrt://srt.example.com:7000/live-bvc".to_string(),
+            stream_code: "?key=abc".to_string(),
+            stream_url: "rtmpsrt://srt.example.com:7000/live-bvc?key=abc".to_string(),
+            protocol: "rtmpsrt".to_string(),
+        };
+        assert!(build_primary_push_fallback_context(&rtmpsrt_context, None).is_none());
+    }
+
+    #[test]
+    fn resolve_obs_stream_settings_handles_rtmp_srt_and_rtmpsrt() {
+        let rtmp_ok = demo_context();
+        assert_eq!(
+            resolve_obs_stream_settings(&rtmp_ok).unwrap(),
+            (
+                "rtmp://example.com/live".to_string(),
+                "?streamname=live_1_2&key=key_abc-123".to_string()
+            )
+        );
+
+        let mut rtmp_missing_key = demo_context();
+        rtmp_missing_key.stream_code.clear();
+        assert_eq!(
+            resolve_obs_stream_settings(&rtmp_missing_key).unwrap_err(),
+            "i18n.live.error.obs_stream_context_missing"
+        );
+
+        let srt_with_code = CommandTemplateContext {
+            server: "srt://srt.example.com:6000".to_string(),
+            stream_code: "streamid=#!::r=live_1".to_string(),
+            stream_url: "srt://srt.example.com:6000?streamid=#!::r=live_1".to_string(),
+            protocol: "srt".to_string(),
+        };
+        assert_eq!(
+            resolve_obs_stream_settings(&srt_with_code).unwrap(),
+            (
+                "srt://srt.example.com:6000?streamid=#!::r=live_1".to_string(),
+                String::new()
+            )
+        );
+
+        let srt_empty_code = CommandTemplateContext {
+            server: "srt://srt.example.com:6000?streamid=abc".to_string(),
+            stream_code: String::new(),
+            stream_url: String::new(),
+            protocol: "srt".to_string(),
+        };
+        assert_eq!(
+            resolve_obs_stream_settings(&srt_empty_code).unwrap(),
+            (
+                "srt://srt.example.com:6000?streamid=abc".to_string(),
+                String::new()
+            )
+        );
+
+        let rtmpsrt_ctx = CommandTemplateContext {
+            server: "rtmpsrt://srt.example.com:7000/live".to_string(),
+            stream_code: "?key=abc".to_string(),
+            stream_url: "rtmpsrt://srt.example.com:7000/live?key=abc".to_string(),
+            protocol: "rtmpsrt".to_string(),
+        };
+        assert_eq!(
+            resolve_obs_stream_settings(&rtmpsrt_ctx).unwrap_err(),
+            "i18n.live.error.obs_rtmpsrt_unsupported"
+        );
+    }
 }

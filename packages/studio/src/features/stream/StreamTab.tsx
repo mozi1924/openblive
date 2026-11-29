@@ -2,6 +2,7 @@ import { useI18n } from "../../contexts/I18nContext";
 import { useStudio } from "../../contexts/StudioContext";
 import {
   Compass,
+  Loader2,
   Radio,
   Trash2,
 } from "lucide-react";
@@ -65,6 +66,7 @@ export function StreamTab() {
     partitions,
     pendingCoverUpload,
     rtmp,
+    liveFlowPending,
     session,
     linkageStatus,
     tagInput,
@@ -289,18 +291,27 @@ export function StreamTab() {
             <div className="space-y-2.5">
               <button
                 onClick={() => void handleLiveToggle()}
-                className={`flex h-11 w-full items-center justify-center rounded-lg border text-xs font-bold transition-all duration-200 active:scale-98 ${
+                disabled={Boolean(liveFlowPending)}
+                className={`flex h-11 w-full items-center justify-center rounded-lg border text-xs font-bold transition-all duration-200 active:scale-98 disabled:cursor-not-allowed disabled:opacity-60 ${
                   isLive
                     ? "border-rose-500/20 bg-rose-500/8 text-rose-400 hover:bg-rose-500/15"
                     : "border-emerald-500/20 bg-gradient-to-r from-emerald-500 to-teal-400 text-white shadow-md shadow-emerald-500/10 hover:opacity-95 hover:shadow-emerald-500/20"
                 }`}
               >
-                {isLive ? (
+                {liveFlowPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" />
+                ) : isLive ? (
                   <Trash2 className="mr-2 h-4 w-4 shrink-0" />
                 ) : (
                   <Radio className="mr-2 h-4 w-4 shrink-0" />
                 )}
-                {isLive ? t("ui.stream.stop") : t("ui.stream.start")}
+                {liveFlowPending === "start"
+                  ? t("ui.stream.starting")
+                  : liveFlowPending === "stop"
+                    ? t("ui.stream.stopping")
+                    : isLive
+                      ? t("ui.stream.stop")
+                      : t("ui.stream.start")}
               </button>
             </div>
           </div>

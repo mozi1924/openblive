@@ -450,6 +450,7 @@ export function useStudioController() {
     pendingLiveFlowHintSkipRef,
   });
   const {
+    state: { liveFlowPending },
     actions: {
       startLive,
       stopLive,
@@ -631,6 +632,7 @@ export function useStudioController() {
       qrLoginRemainingSeconds,
       qrLoginTimedOut,
       rtmp,
+      liveFlowPending,
       session,
       showFaceModal,
       showLogs,

@@ -1,12 +1,25 @@
-use crate::client::{parse_cookie_value, upsert_cookie_value, BiliClient};
+use crate::client::{parse_cookie_value, upsert_cookie_value, BiliClient, RequestProfile};
 use anyhow::{anyhow, Result};
 use hmac::{Hmac, KeyInit, Mac};
 use openblive_core::endpoints;
 use serde_json::json;
 use sha2::Sha256;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 type HmacSha256 = Hmac<Sha256>;
+
+const BILI_TICKET_RETRY_COOLDOWN_SECS: i64 = 300;
+static LAST_TICKET_FAIL_AT: AtomicI64 = AtomicI64::new(0);
+static TICKET_FETCH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+struct TicketInFlightGuard;
+
+impl Drop for TicketInFlightGuard {
+    fn drop(&mut self) {
+        TICKET_FETCH_IN_FLIGHT.store(false, Ordering::Release);
+    }
+}
 
 pub fn ticket_hmac_sha256(timestamp: i64) -> String {
     let mut mac = HmacSha256::new_from_slice(b"XgwSnGZ1p").expect("HMAC can take key of any size");
@@ -14,17 +27,27 @@ pub fn ticket_hmac_sha256(timestamp: i64) -> String {
     hex::encode(mac.finalize().into_bytes())
 }
 
-pub async fn fetch_bili_ticket(client: &BiliClient, csrf: &str) -> Result<(String, i64)> {
+pub async fn fetch_bili_ticket(
+    client: &BiliClient,
+    cookie_header: &str,
+    csrf: &str,
+) -> Result<(String, i64)> {
     let ts = jiff::Timestamp::now().as_second();
     let hexsign = ticket_hmac_sha256(ts);
-    let mut form = BTreeMap::new();
-    form.insert("key_id".to_string(), "ec02".to_string());
-    form.insert("hexsign".to_string(), hexsign);
-    form.insert("context[ts]".to_string(), ts.to_string());
-    form.insert("csrf".to_string(), csrf.to_string());
+    let params = [
+        ("key_id", "ec02".to_string()),
+        ("hexsign", hexsign),
+        ("context[ts]", ts.to_string()),
+        ("csrf", csrf.to_string()),
+    ];
 
     let res = client
-        .post_form(&endpoints::api("/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket"), &form)
+        .post_query_with_profile(
+            &endpoints::api("/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket"),
+            &params,
+            cookie_header,
+            RequestProfile::Web,
+        )
         .await?;
 
     let code = res["code"].as_i64().unwrap_or(-1);
@@ -97,15 +120,30 @@ pub async fn ensure_device_identity(client: &BiliClient, cookie_header: &mut Str
     let has_ticket = parse_cookie_value(cookie_header, "bili_ticket").is_some();
 
     if !has_ticket || ticket_expires <= now {
-        let csrf = parse_cookie_value(cookie_header, "bili_jct").unwrap_or_default();
-        match fetch_bili_ticket(client, &csrf).await {
-            Ok((ticket, expires)) => {
-                *cookie_header = upsert_cookie_value(cookie_header, "bili_ticket", &ticket);
-                *cookie_header = upsert_cookie_value(cookie_header, "bili_ticket_expires", &expires.to_string());
-                updated = true;
-            }
-            Err(err) => {
-                log::warn!("[auth][device] fetch_bili_ticket failed: {err}");
+        let last_fail = LAST_TICKET_FAIL_AT.load(Ordering::Acquire);
+        let in_cooldown = last_fail > 0 && now.saturating_sub(last_fail) < BILI_TICKET_RETRY_COOLDOWN_SECS;
+        if !in_cooldown
+            && TICKET_FETCH_IN_FLIGHT
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            let _guard = TicketInFlightGuard;
+            let csrf = parse_cookie_value(cookie_header, "bili_jct").unwrap_or_default();
+            match fetch_bili_ticket(client, cookie_header, &csrf).await {
+                Ok((ticket, expires)) => {
+                    LAST_TICKET_FAIL_AT.store(0, Ordering::Release);
+                    *cookie_header = upsert_cookie_value(cookie_header, "bili_ticket", &ticket);
+                    *cookie_header = upsert_cookie_value(
+                        cookie_header,
+                        "bili_ticket_expires",
+                        &expires.to_string(),
+                    );
+                    updated = true;
+                }
+                Err(err) => {
+                    LAST_TICKET_FAIL_AT.store(now, Ordering::Release);
+                    log::warn!("[auth][device] fetch_bili_ticket failed: {err}");
+                }
             }
         }
     }
