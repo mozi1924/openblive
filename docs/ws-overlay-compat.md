@@ -6,7 +6,7 @@ The compatibility layer is designed for existing scripts/tools that already cons
 - Overlay URL: `GET /overlay`
 - Chat WebSocket: `GET /api/chat`
 - Text emoticon mappings: `GET /api/text_emoticon_mappings`
-- Overlay frontend source: `src/overlay-compat/` (rewritten in React + TypeScript)
+- Overlay frontend source: `packages/overlay-compat/` (rewritten in React + TypeScript)
 
 ## Important behavior
 

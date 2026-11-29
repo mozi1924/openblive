@@ -27,7 +27,13 @@ const getMaxMtime = (targetPath) => {
 };
 
 const targetDist = "dist/overlay/index.html";
-const sourcePaths = ["src/overlay", "src/overlay-compat", "overlay", "vite.config.overlay.ts"];
+const sourcePaths = [
+  "packages/overlay-compat/src",
+  "packages/overlay-compat/public",
+  "packages/overlay-compat/index.html",
+  "packages/overlay-compat/vite.config.ts",
+  "packages/overlay-compat/package.json",
+];
 
 const distMtime = existsSync(targetDist) ? statSync(targetDist).mtimeMs : 0;
 const latestSourceMtime = Math.max(...sourcePaths.map(getMaxMtime));
