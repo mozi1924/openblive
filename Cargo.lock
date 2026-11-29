@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-bili"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3555,7 +3555,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3570,7 +3570,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-danmu"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "brotli",
@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-service"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3624,7 +3624,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-studio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "log",
  "openblive-core",
@@ -3645,7 +3645,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-tts"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "edge-tts-rust",
@@ -3661,7 +3661,7 @@ dependencies = [
 
 [[package]]
 name = "openblive-ws-server"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "futures-util",
