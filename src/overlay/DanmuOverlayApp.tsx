@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Info, Pin, Send, SmilePlus, X } from "lucide-react";
 import { studioApi } from "../services/studioApi";
 import type { AppConfig, LiveEmoticonPackage, StudioStateEvent, User } from "../types/studio";
-import { createLiveEmoticonIndex, createSelfDanmuMessage, resolveEmoticonStyle, shouldFilterDanmuMessage } from "../utils/danmu";
+import { createLiveEmoticonIndex, createSelfDanmuMessage, shouldFilterDanmuMessage } from "../utils/danmu";
 import { resolveBackendMessage, t, type LocaleSetting } from "../utils/i18n";
 import { useWindowDrag } from "../hooks/useWindowDrag";
 import { useDanmuMessageFeed } from "../hooks/studio/useDanmuMessageFeed";
 import { DanmuOverlayMessageRow } from "../features/danmu/DanmuOverlayMessageRow";
+import { EmoticonPickerPanel } from "../features/danmu/EmoticonPickerPanel";
 import { useTauriEvent } from "../hooks/useTauriEvent";
 
 export function DanmuOverlayApp() {
@@ -361,70 +362,14 @@ export function DanmuOverlayApp() {
         >
           <div ref={composerRef} className="relative">
             {openPanel ? (
-              <div
-                ref={floatingPanelRef}
-                data-tauri-drag-region="false"
-                className="absolute bottom-[calc(100%+10px)] right-0 z-20 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-3xl border border-white/10 bg-[#0b1018]/95 shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-              >
-                <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      {t(locale, "ui.danmu.emoticon.panel_title")}
-                    </p>
-                    <p className="text-[10px] text-gray-500">
-                      {t(locale, "ui.danmu.emoticon.panel_desc")}
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-white/5 bg-white/5 px-2 py-0.5 text-[10px] font-mono text-gray-400">
-                    {liveEmoticonPackages.reduce((count, pkg) => count + pkg.emoticons.length, 0)}
-                  </span>
-                </div>
-                <div className="max-h-[18rem] overflow-y-auto px-4 py-4 app-scrollbar">
-                  {liveEmoticonsLoading ? (
-                    <div className="flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-10 text-xs text-gray-400">
-                      {t(locale, "ui.danmu.emoticon.loading")}
-                    </div>
-                  ) : liveEmoticonPackages.every((pkg) => pkg.emoticons.length === 0) ? (
-                    <div className="flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-10 text-center text-xs text-gray-400">
-                      {t(locale, "ui.danmu.emoticon.empty")}
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {liveEmoticonPackages.map((pkg) => (
-                        <section key={pkg.pkg_id} className="space-y-2">
-                          <div className="flex items-center justify-between px-1">
-                            <p className="text-xs font-semibold text-gray-200">{pkg.pkg_name}</p>
-                            {pkg.pkg_descript ? (
-                              <span className="text-[10px] text-gray-500">{pkg.pkg_descript}</span>
-                            ) : null}
-                          </div>
-                          <div className="grid grid-cols-4 gap-2">
-                            {pkg.emoticons.map((emoticon) => (
-                              <button
-                                key={emoticon.emoticon_unique || `${pkg.pkg_id}-${emoticon.emoticon_id}`}
-                                type="button"
-                                onClick={() => insertEmoticon(emoticon.text)}
-                                className="group flex min-h-22 flex-col items-center justify-between rounded-2xl border border-white/6 bg-white/[0.03] px-2 py-3 text-center transition-all hover:border-bili-blue/30 hover:bg-bili-blue/8"
-                                title={emoticon.text}
-                              >
-                                <img
-                                  src={emoticon.url}
-                                  alt={emoticon.text}
-                                  className="pointer-events-none object-contain"
-                                  style={resolveEmoticonStyle(emoticon.width, emoticon.height, 30)}
-                                />
-                                <span className="mt-2 text-[10px] font-medium text-gray-400 transition-colors group-hover:text-gray-100">
-                                  {emoticon.label || emoticon.text}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <EmoticonPickerPanel
+                locale={locale}
+                panelRef={floatingPanelRef}
+                packages={liveEmoticonPackages}
+                loading={liveEmoticonsLoading}
+                onSelectEmoticon={insertEmoticon}
+                compact
+              />
             ) : null}
 
             <div

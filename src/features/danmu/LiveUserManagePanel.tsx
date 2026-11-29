@@ -5,10 +5,12 @@ import type { LocaleSetting } from "../../utils/i18n";
 import { t, tf } from "../../utils/i18n";
 import { LiveUserAvatar } from "./LiveUserAvatar";
 
+type UserManageTab = "silent" | "blacklist" | "room_admin";
+
 type LiveUserManagePanelProps = {
   locale: LocaleSetting;
-  activeTab: "silent" | "blacklist" | "room_admin";
-  onChangeTab: (tab: "silent" | "blacklist" | "room_admin") => void;
+  activeTab: UserManageTab;
+  onChangeTab: (tab: UserManageTab) => void;
   silentListLoading: boolean;
   silentList: LiveSilentUserItem[];
   silentTotal: number;
@@ -37,6 +39,51 @@ type LiveUserManagePanelProps = {
   onChangeRoomAdminPage: (page: number) => void;
   onRequestRemoveRoomAdmin: (item: LiveRoomAdminItem) => Promise<void>;
   onClose: () => void;
+};
+
+type NormalizedRow = {
+  key: string;
+  uid: number;
+  name: string;
+  face: string;
+  timeText: string;
+  onRemove: () => Promise<void>;
+};
+
+const TAB_CONFIGS: Array<{
+  id: UserManageTab;
+  labelKey: string;
+  countKey: string;
+  activeClass: string;
+  icon: typeof Ban;
+}> = [
+  {
+    id: "silent",
+    labelKey: "ui.danmu.user_manage.tab.silent",
+    countKey: "ui.danmu.user_manage.silent_count",
+    activeClass: "border-rose-300/28 bg-rose-500/18 text-rose-100",
+    icon: Ban,
+  },
+  {
+    id: "blacklist",
+    labelKey: "ui.danmu.user_manage.tab.blacklist",
+    countKey: "ui.danmu.user_manage.black_count",
+    activeClass: "border-amber-300/28 bg-amber-500/16 text-amber-100",
+    icon: UserX,
+  },
+  {
+    id: "room_admin",
+    labelKey: "ui.danmu.user_manage.tab.room_admin",
+    countKey: "ui.danmu.user_manage.room_admin_count",
+    activeClass: "border-cyan-300/28 bg-cyan-500/16 text-cyan-100",
+    icon: Shield,
+  },
+];
+
+const resolveDisplayRank = (page: number, pageSize: number, index: number) => {
+  const safePage = Number.isFinite(page) ? Math.max(Math.floor(page), 1) : 1;
+  const safePageSize = Number.isFinite(pageSize) ? Math.max(Math.floor(pageSize), 1) : 1;
+  return (safePage - 1) * safePageSize + index + 1;
 };
 
 export function LiveUserManagePanel({
@@ -82,23 +129,7 @@ export function LiveUserManagePanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const currentListLoading =
-    activeTab === "silent"
-      ? silentListLoading
-      : activeTab === "blacklist"
-        ? blackListLoading
-        : roomAdminListLoading;
-  const currentTotal =
-    activeTab === "silent" ? silentTotal : activeTab === "blacklist" ? blackTotal : roomAdminTotal;
-  const refreshCurrentTab = () => {
-    if (activeTab === "silent") {
-      return onRefreshSilentList();
-    }
-    if (activeTab === "blacklist") {
-      return onRefreshBlackList();
-    }
-    return onRefreshRoomAdminList();
-  };
+  const anonymousLabel = t(locale, "ui.danmu.sender.anonymous");
   const formatBlackMtime = (value: number) => {
     if (!Number.isFinite(value) || value <= 0) {
       return "-";
@@ -107,44 +138,84 @@ export function LiveUserManagePanel({
       hour12: false,
     });
   };
-  const renderPagination = (
-    page: number,
-    totalPage: number,
-    loading: boolean,
-    onChange: (nextPage: number) => void,
-  ) => {
-    if (totalPage <= 1) {
-      return null;
+
+  const activeConfig = TAB_CONFIGS.find((tab) => tab.id === activeTab) ?? TAB_CONFIGS[0];
+
+  const view = (() => {
+    if (activeTab === "silent") {
+      return {
+        loading: silentListLoading,
+        total: silentTotal,
+        page: silentPage,
+        pageSize: silentPageSize,
+        totalPage: silentTotalPage,
+        onRefresh: onRefreshSilentList,
+        onChangePage: onChangeSilentPage,
+        rankKey: "ui.danmu.user_manage.silent.rank",
+        timeKey: "ui.danmu.user_manage.silent.time",
+        actionKey: "ui.danmu.user_manage.silent.action",
+        loadingKey: "ui.danmu.user_manage.silent.loading",
+        emptyKey: "ui.danmu.user_manage.silent.empty",
+        removeKey: "ui.danmu.user_manage.silent.unmute",
+        rows: silentList.map<NormalizedRow>((item, index) => ({
+          key: `${item.id}-${item.tuid}-${index}`,
+          uid: item.tuid,
+          name: item.tname.trim() || anonymousLabel,
+          face: item.face,
+          timeText: item.ctime || "-",
+          onRemove: () => onRequestRemoveSilentUser(item),
+        })),
+      };
     }
-    return (
-      <div className="mt-4 flex items-center justify-end gap-2 text-xs text-gray-300">
-        <button
-          type="button"
-          disabled={page <= 1 || loading}
-          onClick={() => onChange(page - 1)}
-          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 transition-all hover:border-white/20 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {t(locale, "ui.danmu.user_manage.page.prev")}
-        </button>
-        <span className="rounded-lg border border-white/8 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-gray-200">
-          {page} / {totalPage}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPage || loading}
-          onClick={() => onChange(page + 1)}
-          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 transition-all hover:border-white/20 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {t(locale, "ui.danmu.user_manage.page.next")}
-        </button>
-      </div>
-    );
-  };
-  const resolveDisplayRank = (page: number, pageSize: number, index: number) => {
-    const safePage = Number.isFinite(page) ? Math.max(Math.floor(page), 1) : 1;
-    const safePageSize = Number.isFinite(pageSize) ? Math.max(Math.floor(pageSize), 1) : 1;
-    return (safePage - 1) * safePageSize + index + 1;
-  };
+    if (activeTab === "blacklist") {
+      return {
+        loading: blackListLoading,
+        total: blackTotal,
+        page: blackPage,
+        pageSize: blackPageSize,
+        totalPage: blackTotalPage,
+        onRefresh: onRefreshBlackList,
+        onChangePage: onChangeBlackPage,
+        rankKey: "ui.danmu.user_manage.black.rank",
+        timeKey: "ui.danmu.user_manage.black.time",
+        actionKey: "ui.danmu.user_manage.black.action",
+        loadingKey: "ui.danmu.user_manage.black.loading",
+        emptyKey: "ui.danmu.user_manage.black.empty",
+        removeKey: "ui.danmu.user_manage.black.unblock",
+        rows: blackList.map<NormalizedRow>((item, index) => ({
+          key: `${item.mid}-${index}`,
+          uid: item.mid,
+          name: item.uname.trim() || anonymousLabel,
+          face: item.face,
+          timeText: formatBlackMtime(item.mtime),
+          onRemove: () => onRequestRemoveBlackUser(item),
+        })),
+      };
+    }
+    return {
+      loading: roomAdminListLoading,
+      total: roomAdminTotal,
+      page: roomAdminPage,
+      pageSize: roomAdminPageSize,
+      totalPage: roomAdminTotalPage,
+      onRefresh: onRefreshRoomAdminList,
+      onChangePage: onChangeRoomAdminPage,
+      rankKey: "ui.danmu.user_manage.room_admin.rank",
+      timeKey: "ui.danmu.user_manage.room_admin.time",
+      actionKey: "ui.danmu.user_manage.room_admin.action",
+      loadingKey: "ui.danmu.user_manage.room_admin.loading",
+      emptyKey: "ui.danmu.user_manage.room_admin.empty",
+      removeKey: "ui.danmu.user_manage.room_admin.remove",
+      rows: roomAdminList.map<NormalizedRow>((item, index) => ({
+        key: `${item.uid}-${index}`,
+        uid: item.uid,
+        name: item.uname.trim() || anonymousLabel,
+        face: item.face,
+        timeText: item.ctime || "-",
+        onRemove: () => onRequestRemoveRoomAdmin(item),
+      })),
+    };
+  })();
 
   return (
     <div
@@ -162,19 +233,15 @@ export function LiveUserManagePanel({
           </div>
           <div className="flex items-center gap-2">
             <span className="rounded-full border border-rose-400/20 bg-rose-500/10 px-2 py-1 text-[10px] font-mono text-rose-200">
-              {activeTab === "silent"
-                ? tf(locale, "ui.danmu.user_manage.silent_count", { count: currentTotal })
-                : activeTab === "blacklist"
-                  ? tf(locale, "ui.danmu.user_manage.black_count", { count: currentTotal })
-                  : tf(locale, "ui.danmu.user_manage.room_admin_count", { count: currentTotal })}
+              {tf(locale, activeConfig.countKey, { count: view.total })}
             </span>
             <button
               type="button"
-              onClick={() => void refreshCurrentTab()}
-              disabled={currentListLoading}
+              onClick={() => void view.onRefresh()}
+              disabled={view.loading}
               className="flex items-center gap-1 rounded-xl border border-white/8 bg-white/5 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 transition-all hover:border-white/15 hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RefreshCw className={`h-3 w-3 ${currentListLoading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3 w-3 ${view.loading ? "animate-spin" : ""}`} />
               {t(locale, "ui.danmu.user_manage.refresh")}
             </button>
             <button
@@ -188,215 +255,99 @@ export function LiveUserManagePanel({
           </div>
         </div>
 
-        <div className="border-b border-white/8 px-5 py-3">
-          <button
-            type="button"
-            onClick={() => onChangeTab("silent")}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
-              activeTab === "silent"
-                ? "border-rose-300/28 bg-rose-500/18 text-rose-100"
-                : "border-white/8 bg-white/5 text-gray-300 hover:border-white/15 hover:bg-white/8 hover:text-white"
-            }`}
-          >
-            <Ban className="h-3.5 w-3.5" />
-            <span>{t(locale, "ui.danmu.user_manage.tab.silent")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab("blacklist")}
-            className={`ml-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
-              activeTab === "blacklist"
-                ? "border-amber-300/28 bg-amber-500/16 text-amber-100"
-                : "border-white/8 bg-white/5 text-gray-300 hover:border-white/15 hover:bg-white/8 hover:text-white"
-            }`}
-          >
-            <UserX className="h-3.5 w-3.5" />
-            <span>{t(locale, "ui.danmu.user_manage.tab.blacklist")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab("room_admin")}
-            className={`ml-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
-              activeTab === "room_admin"
-                ? "border-cyan-300/28 bg-cyan-500/16 text-cyan-100"
-                : "border-white/8 bg-white/5 text-gray-300 hover:border-white/15 hover:bg-white/8 hover:text-white"
-            }`}
-          >
-            <Shield className="h-3.5 w-3.5" />
-            <span>{t(locale, "ui.danmu.user_manage.tab.room_admin")}</span>
-          </button>
+        <div className="flex items-center gap-2 border-b border-white/8 px-5 py-3">
+          {TAB_CONFIGS.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onChangeTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                  activeTab === tab.id
+                    ? tab.activeClass
+                    : "border-white/8 bg-white/5 text-gray-300 hover:border-white/15 hover:bg-white/8 hover:text-white"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t(locale, tab.labelKey)}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {activeTab === "silent" ? (
-          <div className="max-h-[60vh] overflow-y-auto p-5 app-scrollbar">
-            <div className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-white/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-              <span>{t(locale, "ui.danmu.user_manage.silent.rank")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.avatar")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.username")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.silent.time")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.silent.action")}</span>
-            </div>
-
-            {silentListLoading ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.silent.loading")}
-              </div>
-            ) : silentList.length === 0 ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.silent.empty")}
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {silentList.map((item, index) => {
-                  const userName = item.tname.trim() || t(locale, "ui.danmu.sender.anonymous");
-                  return (
-                    <div
-                      key={`${item.id}-${item.tuid}-${index}`}
-                      className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-[#070b11]/70 px-3 py-2"
-                    >
-                      <span className="text-sm font-semibold text-white">
-                        #{resolveDisplayRank(silentPage, silentPageSize, index)}
-                      </span>
-                      <LiveUserAvatar face={item.face} name={userName} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-gray-100">{userName}</p>
-                        <p className="truncate text-[10px] text-gray-500">UID: {item.tuid}</p>
-                      </div>
-                      <p className="truncate text-xs text-gray-300">{item.ctime || "-"}</p>
-                      <div className="flex items-center justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void onRequestRemoveSilentUser(item)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition-all hover:bg-emerald-500/18"
-                        >
-                          <ShieldX className="h-3.5 w-3.5" />
-                          <span>{t(locale, "ui.danmu.user_manage.silent.unmute")}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {renderPagination(
-              silentPage,
-              silentTotalPage,
-              silentListLoading,
-              onChangeSilentPage,
-            )}
+        <div className="max-h-[60vh] overflow-y-auto p-5 app-scrollbar">
+          <div className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-white/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+            <span>{t(locale, view.rankKey)}</span>
+            <span>{t(locale, "ui.danmu.online_rank.avatar")}</span>
+            <span>{t(locale, "ui.danmu.online_rank.username")}</span>
+            <span>{t(locale, view.timeKey)}</span>
+            <span>{t(locale, view.actionKey)}</span>
           </div>
-        ) : activeTab === "blacklist" ? (
-          <div className="max-h-[60vh] overflow-y-auto p-5 app-scrollbar">
-            <div className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-white/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-              <span>{t(locale, "ui.danmu.user_manage.black.rank")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.avatar")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.username")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.black.time")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.black.action")}</span>
-            </div>
 
-            {blackListLoading ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.black.loading")}
-              </div>
-            ) : blackList.length === 0 ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.black.empty")}
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {blackList.map((item, index) => {
-                  const userName = item.uname.trim() || t(locale, "ui.danmu.sender.anonymous");
-                  return (
-                    <div
-                      key={`${item.mid}-${index}`}
-                      className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-[#070b11]/70 px-3 py-2"
-                    >
-                      <span className="text-sm font-semibold text-white">
-                        #{resolveDisplayRank(blackPage, blackPageSize, index)}
-                      </span>
-                      <LiveUserAvatar face={item.face} name={userName} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-gray-100">{userName}</p>
-                        <p className="truncate text-[10px] text-gray-500">UID: {item.mid}</p>
-                      </div>
-                      <p className="truncate text-xs text-gray-300">{formatBlackMtime(item.mtime)}</p>
-                      <div className="flex items-center justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void onRequestRemoveBlackUser(item)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition-all hover:bg-emerald-500/18"
-                        >
-                          <ShieldX className="h-3.5 w-3.5" />
-                          <span>{t(locale, "ui.danmu.user_manage.black.unblock")}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {renderPagination(blackPage, blackTotalPage, blackListLoading, onChangeBlackPage)}
-          </div>
-        ) : (
-          <div className="max-h-[60vh] overflow-y-auto p-5 app-scrollbar">
-            <div className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-white/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-              <span>{t(locale, "ui.danmu.user_manage.room_admin.rank")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.avatar")}</span>
-              <span>{t(locale, "ui.danmu.online_rank.username")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.room_admin.time")}</span>
-              <span>{t(locale, "ui.danmu.user_manage.room_admin.action")}</span>
+          {view.loading ? (
+            <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
+              {t(locale, view.loadingKey)}
             </div>
-
-            {roomAdminListLoading ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.room_admin.loading")}
-              </div>
-            ) : roomAdminList.length === 0 ? (
-              <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
-                {t(locale, "ui.danmu.user_manage.room_admin.empty")}
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {roomAdminList.map((item, index) => {
-                  const userName = item.uname.trim() || t(locale, "ui.danmu.sender.anonymous");
-                  return (
-                    <div
-                      key={`${item.uid}-${index}`}
-                      className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-[#070b11]/70 px-3 py-2"
+          ) : view.rows.length === 0 ? (
+            <div className="mt-3 flex items-center justify-center rounded-2xl border border-dashed border-white/8 bg-white/[0.02] px-4 py-12 text-xs text-gray-400">
+              {t(locale, view.emptyKey)}
+            </div>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {view.rows.map((row, index) => (
+                <div
+                  key={row.key}
+                  className="grid grid-cols-[4.5rem_3.75rem_minmax(0,1.1fr)_minmax(0,0.8fr)_7.5rem] items-center gap-2 rounded-xl border border-white/6 bg-[#070b11]/70 px-3 py-2"
+                >
+                  <span className="text-sm font-semibold text-white">
+                    #{resolveDisplayRank(view.page, view.pageSize, index)}
+                  </span>
+                  <LiveUserAvatar face={row.face} name={row.name} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-gray-100">{row.name}</p>
+                    <p className="truncate text-[10px] text-gray-500">UID: {row.uid}</p>
+                  </div>
+                  <p className="truncate text-xs text-gray-300">{row.timeText}</p>
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void row.onRemove()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition-all hover:bg-emerald-500/18"
                     >
-                      <span className="text-sm font-semibold text-white">
-                        #{resolveDisplayRank(roomAdminPage, roomAdminPageSize, index)}
-                      </span>
-                      <LiveUserAvatar face={item.face} name={userName} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-gray-100">{userName}</p>
-                        <p className="truncate text-[10px] text-gray-500">UID: {item.uid}</p>
-                      </div>
-                      <p className="truncate text-xs text-gray-300">{item.ctime || "-"}</p>
-                      <div className="flex items-center justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void onRequestRemoveRoomAdmin(item)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition-all hover:bg-emerald-500/18"
-                        >
-                          <ShieldX className="h-3.5 w-3.5" />
-                          <span>{t(locale, "ui.danmu.user_manage.room_admin.remove")}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {renderPagination(
-              roomAdminPage,
-              roomAdminTotalPage,
-              roomAdminListLoading,
-              onChangeRoomAdminPage,
-            )}
-          </div>
-        )}
+                      <ShieldX className="h-3.5 w-3.5" />
+                      <span>{t(locale, view.removeKey)}</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {view.totalPage > 1 && (
+            <div className="mt-4 flex items-center justify-end gap-2 text-xs text-gray-300">
+              <button
+                type="button"
+                disabled={view.page <= 1 || view.loading}
+                onClick={() => view.onChangePage(view.page - 1)}
+                className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 transition-all hover:border-white/20 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t(locale, "ui.danmu.user_manage.page.prev")}
+              </button>
+              <span className="rounded-lg border border-white/8 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-gray-200">
+                {view.page} / {view.totalPage}
+              </span>
+              <button
+                type="button"
+                disabled={view.page >= view.totalPage || view.loading}
+                onClick={() => view.onChangePage(view.page + 1)}
+                className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 transition-all hover:border-white/20 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t(locale, "ui.danmu.user_manage.page.next")}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

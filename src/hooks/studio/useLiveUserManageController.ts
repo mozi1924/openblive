@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { studioApi } from "../../services/studioApi";
 import type {
+  Resp,
   DanmuMsg,
   LiveBlackUserItem,
   LiveBlackUserListData,
@@ -39,6 +40,71 @@ type UseLiveUserManageControllerParams = {
   notifyActionResult?: (payload: { text: string; tone: UserManageNoticeTone }) => void;
 };
 
+type RefreshListOptions = {
+  silent?: boolean;
+  page?: number;
+  pageSize?: number;
+};
+
+/**
+ * Shared paginated list loader for moderation tables (silent / blacklist / room admin).
+ */
+function usePagedUserList<TData extends { page: number; page_size: number }>(params: {
+  fetcher: (page: number, pageSize: number) => Promise<Resp<TData>>;
+  defaultPageSize: number;
+  loadFailedKey: string;
+  includeCode?: boolean;
+  localeSetting: LocaleSetting;
+  append: (line: string) => void;
+}) {
+  const { fetcher, defaultPageSize, loadFailedKey, includeCode, localeSetting, append } = params;
+  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<TData | null>(null);
+
+  const refresh = useCallback(
+    async (options?: RefreshListOptions) => {
+      const page = Math.max(options?.page ?? data?.page ?? 1, 1);
+      const pageSize = Math.max(options?.pageSize ?? data?.page_size ?? defaultPageSize, 1);
+      setLoading(true);
+      try {
+        const res = await fetcher(page, pageSize);
+        if (res.code === 0 && res.data) {
+          setData(res.data);
+          return;
+        }
+        if (!options?.silent) {
+          const msg = resolveBackendMessage(res.msg, localeSetting);
+          append(
+            tf(localeSetting, loadFailedKey, {
+              msg: includeCode ? `${msg} (code: ${res.code})` : msg,
+            }),
+          );
+        }
+      } catch (error) {
+        if (!options?.silent) {
+          append(
+            tf(localeSetting, loadFailedKey, {
+              msg: resolveBackendMessage(String(error), localeSetting),
+            }),
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [append, data?.page, data?.page_size, defaultPageSize, fetcher, includeCode, loadFailedKey, localeSetting],
+  );
+
+  const changePage = useCallback(
+    (page: number) => {
+      void refresh({ page, silent: true });
+    },
+    [refresh],
+  );
+
+  return { loading, data, refresh, changePage };
+}
+
 export function useLiveUserManageController({
   localeSetting,
   append,
@@ -51,12 +117,31 @@ export function useLiveUserManageController({
   const [userManageActiveTab, setUserManageActiveTab] = useState<
     "silent" | "blacklist" | "room_admin"
   >("silent");
-  const [liveSilentUserListLoading, setLiveSilentUserListLoading] = useState(false);
-  const [liveSilentUserList, setLiveSilentUserList] = useState<LiveSilentUserListData | null>(null);
-  const [liveBlackUserListLoading, setLiveBlackUserListLoading] = useState(false);
-  const [liveBlackUserList, setLiveBlackUserList] = useState<LiveBlackUserListData | null>(null);
-  const [liveRoomAdminListLoading, setLiveRoomAdminListLoading] = useState(false);
-  const [liveRoomAdminList, setLiveRoomAdminList] = useState<LiveRoomAdminListData | null>(null);
+
+  const silentListState = usePagedUserList<LiveSilentUserListData>({
+    fetcher: (page) => studioApi.getSilentUserList(page),
+    defaultPageSize: 20,
+    loadFailedKey: "ui.ctrl.live_silent_user_list_load_failed",
+    localeSetting,
+    append,
+  });
+
+  const blackListState = usePagedUserList<LiveBlackUserListData>({
+    fetcher: (page, pageSize) => studioApi.getBlackUserList(page, pageSize),
+    defaultPageSize: 50,
+    loadFailedKey: "ui.ctrl.live_black_user_list_load_failed",
+    localeSetting,
+    append,
+  });
+
+  const roomAdminListState = usePagedUserList<LiveRoomAdminListData>({
+    fetcher: (page) => studioApi.getRoomAdminList(page),
+    defaultPageSize: 20,
+    loadFailedKey: "ui.ctrl.live_room_admin_list_load_failed",
+    includeCode: true,
+    localeSetting,
+    append,
+  });
 
   const muteDurationOptions = useMemo<ConfirmModalSelectOption[]>(
     () => [
@@ -73,130 +158,42 @@ export function useLiveUserManageController({
   const emitActionResult = useCallback(
     (text: string, tone: UserManageNoticeTone) => {
       const message = text.trim();
-      if (!message) {
-        return;
+      if (message) {
+        notifyActionResult?.({ text: message, tone });
       }
-      notifyActionResult?.({ text: message, tone });
     },
     [notifyActionResult],
   );
 
-  const refreshSilentUserList = useCallback(
-    async (options?: { silent?: boolean; page?: number }) => {
-      const page = Math.max(options?.page ?? liveSilentUserList?.page ?? 1, 1);
-      setLiveSilentUserListLoading(true);
-      try {
-        const res = await studioApi.getSilentUserList(page);
-        if (res.code === 0 && res.data) {
-          setLiveSilentUserList(res.data);
-          return;
-        }
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_silent_user_list_load_failed", {
-              msg: resolveBackendMessage(res.msg, localeSetting),
-            }),
-          );
-        }
-      } catch (error) {
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_silent_user_list_load_failed", {
-              msg: resolveBackendMessage(String(error), localeSetting),
-            }),
-          );
-        }
-      } finally {
-        setLiveSilentUserListLoading(false);
+  const resolveDanmuTarget = useCallback(
+    (message: DanmuMsg, invalidTargetKey: string): { uid: number; name: string } | null => {
+      const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
+      const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
+      if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
+        const errorText = t(localeSetting, invalidTargetKey);
+        append(errorText);
+        emitActionResult(errorText, "error");
+        return null;
       }
+      const name =
+        resolveBackendMessage(message.sender, localeSetting).trim() ||
+        t(localeSetting, "ui.danmu.sender.anonymous");
+      return { uid: senderUid, name };
     },
-    [append, liveSilentUserList?.page, localeSetting],
-  );
-
-  const refreshBlackUserList = useCallback(
-    async (options?: { silent?: boolean; page?: number; pageSize?: number }) => {
-      const page = Math.max(options?.page ?? liveBlackUserList?.page ?? 1, 1);
-      const pageSize = Math.max(options?.pageSize ?? liveBlackUserList?.page_size ?? 50, 1);
-      setLiveBlackUserListLoading(true);
-      try {
-        const res = await studioApi.getBlackUserList(page, pageSize);
-        if (res.code === 0 && res.data) {
-          setLiveBlackUserList(res.data);
-          return;
-        }
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_black_user_list_load_failed", {
-              msg: resolveBackendMessage(res.msg, localeSetting),
-            }),
-          );
-        }
-      } catch (error) {
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_black_user_list_load_failed", {
-              msg: resolveBackendMessage(String(error), localeSetting),
-            }),
-          );
-        }
-      } finally {
-        setLiveBlackUserListLoading(false);
-      }
-    },
-    [append, liveBlackUserList?.page, liveBlackUserList?.page_size, localeSetting],
-  );
-
-  const refreshRoomAdminList = useCallback(
-    async (options?: { silent?: boolean; page?: number }) => {
-      const page = Math.max(options?.page ?? liveRoomAdminList?.page ?? 1, 1);
-      setLiveRoomAdminListLoading(true);
-      try {
-        const res = await studioApi.getRoomAdminList(page);
-        if (res.code === 0 && res.data) {
-          setLiveRoomAdminList(res.data);
-          return;
-        }
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_room_admin_list_load_failed", {
-              msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
-            }),
-          );
-        }
-      } catch (error) {
-        if (!options?.silent) {
-          append(
-            tf(localeSetting, "ui.ctrl.live_room_admin_list_load_failed", {
-              msg: resolveBackendMessage(String(error), localeSetting),
-            }),
-          );
-        }
-      } finally {
-        setLiveRoomAdminListLoading(false);
-      }
-    },
-    [append, liveRoomAdminList?.page, localeSetting],
+    [append, currentUserUid, emitActionResult, localeSetting],
   );
 
   const requestMuteUserByDanmu = useCallback(
     async (message: DanmuMsg) => {
-      const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
-      const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
-      if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
-        const message = t(localeSetting, "ui.ctrl.live_silent_user_invalid_target");
-        append(message);
-        emitActionResult(message, "error");
+      const target = resolveDanmuTarget(message, "ui.ctrl.live_silent_user_invalid_target");
+      if (!target) {
         return;
       }
-
-      const senderName =
-        resolveBackendMessage(message.sender, localeSetting).trim() ||
-        t(localeSetting, "ui.danmu.sender.anonymous");
       const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.silent.title", { name: senderName }),
+        title: tf(localeSetting, "ui.danmu.user_manage.confirm.silent.title", { name: target.name }),
         description: tf(localeSetting, "ui.danmu.user_manage.confirm.silent.desc", {
-          name: senderName,
-          uid: senderUid,
+          name: target.name,
+          uid: target.uid,
         }),
         confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.silent.confirm"),
         tone: "danger",
@@ -211,7 +208,7 @@ export function useLiveUserManageController({
       const duration = Number.parseInt(getConfirmSelectValue() || "-1", 10);
       const muteHours = Number.isFinite(duration) ? duration : -1;
       const res = await studioApi.addSilentUser(
-        senderUid,
+        target.uid,
         muteHours,
         resolveBackendMessage(message.content, localeSetting).trim() || undefined,
       );
@@ -219,55 +216,47 @@ export function useLiveUserManageController({
         const durationLabel =
           muteDurationOptions.find((option) => option.value === String(muteHours))?.label ||
           String(muteHours);
-        const message = tf(localeSetting, "ui.ctrl.live_silent_user_added", {
-          name: senderName,
+        const okText = tf(localeSetting, "ui.ctrl.live_silent_user_added", {
+          name: target.name,
           duration: durationLabel,
         });
-        append(message);
-        emitActionResult(message, "success");
+        append(okText);
+        emitActionResult(okText, "success");
         if (showUserManagePanel) {
-          void refreshSilentUserList({ silent: true });
+          void silentListState.refresh({ silent: true });
         }
         return;
       }
-      const failMessage = tf(localeSetting, "ui.ctrl.live_silent_user_add_failed", {
+      const failText = tf(localeSetting, "ui.ctrl.live_silent_user_add_failed", {
         msg: resolveBackendMessage(res.msg, localeSetting),
       });
-      append(failMessage);
-      emitActionResult(failMessage, "error");
+      append(failText);
+      emitActionResult(failText, "error");
     },
     [
       append,
-      currentUserUid,
+      emitActionResult,
       getConfirmSelectValue,
       localeSetting,
       muteDurationOptions,
-      refreshSilentUserList,
       requestConfirm,
+      resolveDanmuTarget,
       showUserManagePanel,
-      emitActionResult,
+      silentListState,
     ],
   );
 
   const requestBlackUserByDanmu = useCallback(
     async (message: DanmuMsg) => {
-      const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
-      const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
-      if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
-        const message = t(localeSetting, "ui.ctrl.live_black_user_invalid_target");
-        append(message);
-        emitActionResult(message, "error");
+      const target = resolveDanmuTarget(message, "ui.ctrl.live_black_user_invalid_target");
+      if (!target) {
         return;
       }
-
-      const senderName =
-        resolveBackendMessage(message.sender, localeSetting).trim() ||
-        t(localeSetting, "ui.danmu.sender.anonymous");
       const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.black.title", { name: senderName }),
+        title: tf(localeSetting, "ui.danmu.user_manage.confirm.black.title", { name: target.name }),
         description: tf(localeSetting, "ui.danmu.user_manage.confirm.black.desc", {
-          name: senderName,
-          uid: senderUid,
+          name: target.name,
+          uid: target.uid,
         }),
         confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.black.confirm"),
         tone: "danger",
@@ -276,286 +265,225 @@ export function useLiveUserManageController({
         return;
       }
 
-      const res = await studioApi.addBlackUser(senderUid);
+      const res = await studioApi.addBlackUser(target.uid);
       if (res.code === 0) {
-        const message = tf(localeSetting, "ui.ctrl.live_black_user_added", { name: senderName });
-        append(message);
-        emitActionResult(message, "success");
+        const okText = tf(localeSetting, "ui.ctrl.live_black_user_added", { name: target.name });
+        append(okText);
+        emitActionResult(okText, "success");
         if (showUserManagePanel) {
-          void refreshBlackUserList({ silent: true });
+          void blackListState.refresh({ silent: true });
         }
         return;
       }
-      const failMessage = tf(localeSetting, "ui.ctrl.live_black_user_add_failed", {
+      const failText = tf(localeSetting, "ui.ctrl.live_black_user_add_failed", {
         msg: resolveBackendMessage(res.msg, localeSetting),
       });
-      append(failMessage);
-      emitActionResult(failMessage, "error");
+      append(failText);
+      emitActionResult(failText, "error");
     },
     [
       append,
-      currentUserUid,
-      localeSetting,
-      refreshBlackUserList,
-      requestConfirm,
-      showUserManagePanel,
+      blackListState,
       emitActionResult,
+      localeSetting,
+      requestConfirm,
+      resolveDanmuTarget,
+      showUserManagePanel,
     ],
+  );
+
+  const requestRoomAdminActionByDanmu = useCallback(
+    async (
+      message: DanmuMsg,
+      options: {
+        titleKey: string;
+        descKey: string;
+        confirmKey: string;
+        tone: ConfirmModalTone;
+        action: (uid: number) => Promise<Resp<unknown>>;
+        okKey: string;
+        failKey: string;
+      },
+    ) => {
+      const target = resolveDanmuTarget(message, "ui.ctrl.live_room_admin_invalid_target");
+      if (!target) {
+        return;
+      }
+      const accepted = await requestConfirm({
+        title: tf(localeSetting, options.titleKey, { name: target.name }),
+        description: tf(localeSetting, options.descKey, {
+          name: target.name,
+          uid: target.uid,
+        }),
+        confirmText: t(localeSetting, options.confirmKey),
+        tone: options.tone,
+      });
+      if (!accepted) {
+        return;
+      }
+
+      const res = await options.action(target.uid);
+      if (res.code === 0) {
+        const okText = tf(localeSetting, options.okKey, { name: target.name });
+        append(okText);
+        emitActionResult(okText, "success");
+        void roomAdminListState.refresh({ silent: true });
+        return;
+      }
+      const failText = tf(localeSetting, options.failKey, {
+        msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
+      });
+      append(failText);
+      emitActionResult(failText, "error");
+    },
+    [append, emitActionResult, localeSetting, requestConfirm, resolveDanmuTarget, roomAdminListState],
   );
 
   const requestRoomAdminByDanmu = useCallback(
-    async (message: DanmuMsg) => {
-      const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
-      const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
-      if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
-        const message = t(localeSetting, "ui.ctrl.live_room_admin_invalid_target");
-        append(message);
-        emitActionResult(message, "error");
-        return;
-      }
-
-      const senderName =
-        resolveBackendMessage(message.sender, localeSetting).trim() ||
-        t(localeSetting, "ui.danmu.sender.anonymous");
-      const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.room_admin.title", {
-          name: senderName,
-        }),
-        description: tf(localeSetting, "ui.danmu.user_manage.confirm.room_admin.desc", {
-          name: senderName,
-          uid: senderUid,
-        }),
-        confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.room_admin.confirm"),
+    (message: DanmuMsg) =>
+      requestRoomAdminActionByDanmu(message, {
+        titleKey: "ui.danmu.user_manage.confirm.room_admin.title",
+        descKey: "ui.danmu.user_manage.confirm.room_admin.desc",
+        confirmKey: "ui.danmu.user_manage.confirm.room_admin.confirm",
         tone: "danger",
-      });
-      if (!accepted) {
-        return;
-      }
-
-      const res = await studioApi.addRoomAdmin(senderUid);
-      if (res.code === 0) {
-        const message = tf(localeSetting, "ui.ctrl.live_room_admin_added", { name: senderName });
-        append(message);
-        emitActionResult(message, "success");
-        void refreshRoomAdminList({ silent: true });
-        return;
-      }
-      const failMessage = tf(localeSetting, "ui.ctrl.live_room_admin_add_failed", {
-        msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
-      });
-      append(failMessage);
-      emitActionResult(failMessage, "error");
-    },
-    [
-      append,
-      currentUserUid,
-      localeSetting,
-      refreshRoomAdminList,
-      requestConfirm,
-      showUserManagePanel,
-      emitActionResult,
-    ],
+        action: (uid) => studioApi.addRoomAdmin(uid),
+        okKey: "ui.ctrl.live_room_admin_added",
+        failKey: "ui.ctrl.live_room_admin_add_failed",
+      }),
+    [requestRoomAdminActionByDanmu],
   );
 
   const requestRemoveRoomAdminByDanmu = useCallback(
-    async (message: DanmuMsg) => {
-      const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
-      const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
-      if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
-        const errorMessage = t(localeSetting, "ui.ctrl.live_room_admin_invalid_target");
-        append(errorMessage);
-        emitActionResult(errorMessage, "error");
-        return;
-      }
+    (message: DanmuMsg) =>
+      requestRoomAdminActionByDanmu(message, {
+        titleKey: "ui.danmu.user_manage.confirm.unroom_admin.title",
+        descKey: "ui.danmu.user_manage.confirm.unroom_admin.desc",
+        confirmKey: "ui.danmu.user_manage.confirm.unroom_admin.confirm",
+        tone: "primary",
+        action: (uid) => studioApi.removeRoomAdmin(uid),
+        okKey: "ui.ctrl.live_room_admin_removed",
+        failKey: "ui.ctrl.live_room_admin_remove_failed",
+      }),
+    [requestRoomAdminActionByDanmu],
+  );
 
-      const senderName =
-        resolveBackendMessage(message.sender, localeSetting).trim() ||
-        t(localeSetting, "ui.danmu.sender.anonymous");
+  const removeFromList = useCallback(
+    async (options: {
+      rawName: string;
+      uid: number;
+      titleKey: string;
+      descKey: string;
+      confirmKey: string;
+      action: () => Promise<Resp<unknown>>;
+      okKey: string;
+      failKey: string;
+      includeCode?: boolean;
+      refresh: () => Promise<void>;
+    }) => {
+      const name = options.rawName.trim() || t(localeSetting, "ui.danmu.sender.anonymous");
       const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.title", {
-          name: senderName,
-        }),
-        description: tf(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.desc", {
-          name: senderName,
-          uid: senderUid,
-        }),
-        confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.confirm"),
+        title: tf(localeSetting, options.titleKey, { name }),
+        description: tf(localeSetting, options.descKey, { name, uid: options.uid }),
+        confirmText: t(localeSetting, options.confirmKey),
         tone: "primary",
       });
       if (!accepted) {
         return;
       }
 
-      const res = await studioApi.removeRoomAdmin(senderUid);
+      const res = await options.action();
       if (res.code === 0) {
-        const okMessage = tf(localeSetting, "ui.ctrl.live_room_admin_removed", {
-          name: senderName,
-        });
-        append(okMessage);
-        emitActionResult(okMessage, "success");
-        void refreshRoomAdminList({ silent: true });
+        append(tf(localeSetting, options.okKey, { name }));
+        await options.refresh();
         return;
       }
-
-      const failMessage = tf(localeSetting, "ui.ctrl.live_room_admin_remove_failed", {
-        msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
-      });
-      append(failMessage);
-      emitActionResult(failMessage, "error");
+      const msg = resolveBackendMessage(res.msg, localeSetting);
+      append(
+        tf(localeSetting, options.failKey, {
+          msg: options.includeCode ? `${msg} (code: ${res.code})` : msg,
+        }),
+      );
     },
-    [
-      append,
-      currentUserUid,
-      localeSetting,
-      refreshRoomAdminList,
-      requestConfirm,
-      showUserManagePanel,
-      emitActionResult,
-    ],
+    [append, localeSetting, requestConfirm],
   );
 
   const requestRemoveSilentUser = useCallback(
-    async (item: LiveSilentUserItem) => {
-      const name = item.tname.trim() || t(localeSetting, "ui.danmu.sender.anonymous");
-      const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.unsilent.title", { name }),
-        description: tf(localeSetting, "ui.danmu.user_manage.confirm.unsilent.desc", {
-          name,
-          uid: item.tuid,
-        }),
-        confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.unsilent.confirm"),
-        tone: "primary",
-      });
-      if (!accepted) {
-        return;
-      }
-
-      const res = await studioApi.removeSilentUser(item.id);
-      if (res.code === 0) {
-        append(tf(localeSetting, "ui.ctrl.live_silent_user_removed", { name }));
-        await refreshSilentUserList({ silent: true });
-        return;
-      }
-      append(
-        tf(localeSetting, "ui.ctrl.live_silent_user_remove_failed", {
-          msg: resolveBackendMessage(res.msg, localeSetting),
-        }),
-      );
-    },
-    [append, localeSetting, refreshSilentUserList, requestConfirm],
+    (item: LiveSilentUserItem) =>
+      removeFromList({
+        rawName: item.tname,
+        uid: item.tuid,
+        titleKey: "ui.danmu.user_manage.confirm.unsilent.title",
+        descKey: "ui.danmu.user_manage.confirm.unsilent.desc",
+        confirmKey: "ui.danmu.user_manage.confirm.unsilent.confirm",
+        action: () => studioApi.removeSilentUser(item.id),
+        okKey: "ui.ctrl.live_silent_user_removed",
+        failKey: "ui.ctrl.live_silent_user_remove_failed",
+        refresh: () => silentListState.refresh({ silent: true }),
+      }),
+    [removeFromList, silentListState],
   );
 
   const requestRemoveBlackUser = useCallback(
-    async (item: LiveBlackUserItem) => {
-      const name = item.uname.trim() || t(localeSetting, "ui.danmu.sender.anonymous");
-      const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.unblack.title", { name }),
-        description: tf(localeSetting, "ui.danmu.user_manage.confirm.unblack.desc", {
-          name,
-          uid: item.mid,
-        }),
-        confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.unblack.confirm"),
-        tone: "primary",
-      });
-      if (!accepted) {
-        return;
-      }
-
-      const res = await studioApi.removeBlackUser(item.mid);
-      if (res.code === 0) {
-        append(tf(localeSetting, "ui.ctrl.live_black_user_removed", { name }));
-        await refreshBlackUserList({ silent: true });
-        return;
-      }
-      append(
-        tf(localeSetting, "ui.ctrl.live_black_user_remove_failed", {
-          msg: resolveBackendMessage(res.msg, localeSetting),
-        }),
-      );
-    },
-    [append, localeSetting, refreshBlackUserList, requestConfirm],
+    (item: LiveBlackUserItem) =>
+      removeFromList({
+        rawName: item.uname,
+        uid: item.mid,
+        titleKey: "ui.danmu.user_manage.confirm.unblack.title",
+        descKey: "ui.danmu.user_manage.confirm.unblack.desc",
+        confirmKey: "ui.danmu.user_manage.confirm.unblack.confirm",
+        action: () => studioApi.removeBlackUser(item.mid),
+        okKey: "ui.ctrl.live_black_user_removed",
+        failKey: "ui.ctrl.live_black_user_remove_failed",
+        refresh: () => blackListState.refresh({ silent: true }),
+      }),
+    [blackListState, removeFromList],
   );
 
   const requestRemoveRoomAdmin = useCallback(
-    async (item: LiveRoomAdminItem) => {
-      const name = item.uname.trim() || t(localeSetting, "ui.danmu.sender.anonymous");
-      const accepted = await requestConfirm({
-        title: tf(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.title", { name }),
-        description: tf(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.desc", {
-          name,
-          uid: item.uid,
-        }),
-        confirmText: t(localeSetting, "ui.danmu.user_manage.confirm.unroom_admin.confirm"),
-        tone: "primary",
-      });
-      if (!accepted) {
-        return;
-      }
-
-      const res = await studioApi.removeRoomAdmin(item.uid);
-      if (res.code === 0) {
-        append(tf(localeSetting, "ui.ctrl.live_room_admin_removed", { name }));
-        await refreshRoomAdminList({ silent: true });
-        return;
-      }
-      append(
-        tf(localeSetting, "ui.ctrl.live_room_admin_remove_failed", {
-          msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
-        }),
-      );
-    },
-    [append, localeSetting, refreshRoomAdminList, requestConfirm],
-  );
-
-  const changeRoomAdminPage = useCallback(
-    (page: number) => {
-      void refreshRoomAdminList({ page, silent: true });
-    },
-    [refreshRoomAdminList],
-  );
-
-  const changeSilentUserPage = useCallback(
-    (page: number) => {
-      void refreshSilentUserList({ page, silent: true });
-    },
-    [refreshSilentUserList],
-  );
-
-  const changeBlackUserPage = useCallback(
-    (page: number) => {
-      void refreshBlackUserList({ page, silent: true });
-    },
-    [refreshBlackUserList],
+    (item: LiveRoomAdminItem) =>
+      removeFromList({
+        rawName: item.uname,
+        uid: item.uid,
+        titleKey: "ui.danmu.user_manage.confirm.unroom_admin.title",
+        descKey: "ui.danmu.user_manage.confirm.unroom_admin.desc",
+        confirmKey: "ui.danmu.user_manage.confirm.unroom_admin.confirm",
+        action: () => studioApi.removeRoomAdmin(item.uid),
+        okKey: "ui.ctrl.live_room_admin_removed",
+        failKey: "ui.ctrl.live_room_admin_remove_failed",
+        includeCode: true,
+        refresh: () => roomAdminListState.refresh({ silent: true }),
+      }),
+    [removeFromList, roomAdminListState],
   );
 
   const changeUserManageTab = useCallback(
     (tab: "silent" | "blacklist" | "room_admin") => {
       setUserManageActiveTab(tab);
       if (tab === "silent") {
-        void refreshSilentUserList({ silent: true });
+        void silentListState.refresh({ silent: true });
       } else if (tab === "blacklist") {
-        void refreshBlackUserList({ silent: true });
+        void blackListState.refresh({ silent: true });
       } else {
-        void refreshRoomAdminList({ silent: true });
+        void roomAdminListState.refresh({ silent: true });
       }
     },
-    [refreshBlackUserList, refreshRoomAdminList, refreshSilentUserList],
+    [blackListState, roomAdminListState, silentListState],
   );
 
   return {
     state: {
       userManageActiveTab,
-      liveSilentUserList,
-      liveSilentUserListLoading,
-      liveBlackUserList,
-      liveBlackUserListLoading,
-      liveRoomAdminList,
-      liveRoomAdminListLoading,
+      liveSilentUserList: silentListState.data,
+      liveSilentUserListLoading: silentListState.loading,
+      liveBlackUserList: blackListState.data,
+      liveBlackUserListLoading: blackListState.loading,
+      liveRoomAdminList: roomAdminListState.data,
+      liveRoomAdminListLoading: roomAdminListState.loading,
     },
     actions: {
-      refreshSilentUserList,
-      refreshBlackUserList,
-      refreshRoomAdminList,
+      refreshSilentUserList: silentListState.refresh,
+      refreshBlackUserList: blackListState.refresh,
+      refreshRoomAdminList: roomAdminListState.refresh,
       requestMuteUserByDanmu,
       requestBlackUserByDanmu,
       requestRoomAdminByDanmu,
@@ -563,9 +491,9 @@ export function useLiveUserManageController({
       requestRemoveSilentUser,
       requestRemoveBlackUser,
       requestRemoveRoomAdmin,
-      changeRoomAdminPage,
-      changeSilentUserPage,
-      changeBlackUserPage,
+      changeRoomAdminPage: roomAdminListState.changePage,
+      changeSilentUserPage: silentListState.changePage,
+      changeBlackUserPage: blackListState.changePage,
       changeUserManageTab,
     },
   };

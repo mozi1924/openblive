@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Globe, ChevronDown } from "lucide-react";
+import { ChevronDown, Globe } from "lucide-react";
+import { SETTINGS_INPUT_CLASS } from "../../../components/ui/SettingsPrimitives";
 import type { AppConfig } from "../../../types/studio";
 import type { LocaleSetting } from "../../../utils/i18n";
 import { t } from "../../../utils/i18n";
@@ -11,8 +12,86 @@ type AdvancedSettingsSectionProps = {
   onGenerateHttpUserAgent: () => Promise<void>;
 };
 
-const inputClass =
-  "w-full rounded-lg border border-white/8 bg-[#090b0f] px-3.5 py-2.5 text-xs text-white outline-none transition-all hover:border-white/12 focus:border-bili-blue/40";
+type AdvancedFieldKey =
+  | "host_www"
+  | "host_api"
+  | "host_live_api"
+  | "host_passport"
+  | "host_live_web"
+  | "cookie_domain"
+  | "danmu_host"
+  | "app_key"
+  | "app_sec"
+  | "http_user_agent"
+  | "livehime_version_override"
+  | "livehime_build_override"
+  | "live_platform";
+
+const ADVANCED_FIELDS: Array<{
+  key: AdvancedFieldKey;
+  labelKey: string;
+  placeholder: string;
+  fullWidth?: boolean;
+  withGenerator?: boolean;
+}> = [
+  { key: "host_www", labelKey: "ui.settings.advanced.host_www", placeholder: "www.bilibili.com" },
+  { key: "host_api", labelKey: "ui.settings.advanced.host_api", placeholder: "api.bilibili.com" },
+  {
+    key: "host_live_api",
+    labelKey: "ui.settings.advanced.host_live_api",
+    placeholder: "api.live.bilibili.com",
+  },
+  {
+    key: "host_passport",
+    labelKey: "ui.settings.advanced.host_passport",
+    placeholder: "passport.bilibili.com",
+  },
+  {
+    key: "host_live_web",
+    labelKey: "ui.settings.advanced.host_live_web",
+    placeholder: "live.bilibili.com",
+  },
+  {
+    key: "cookie_domain",
+    labelKey: "ui.settings.advanced.cookie_domain",
+    placeholder: ".bilibili.com",
+  },
+  {
+    key: "danmu_host",
+    labelKey: "ui.settings.advanced.danmu_host",
+    placeholder: "broadcastlv.chat.bilibili.com",
+    fullWidth: true,
+  },
+  { key: "app_key", labelKey: "ui.settings.advanced.app_key", placeholder: "aae92bc66f3edfab" },
+  {
+    key: "app_sec",
+    labelKey: "ui.settings.advanced.app_sec",
+    placeholder: "af125a0d5279fd576c1b4418a3e8276d",
+  },
+  {
+    key: "http_user_agent",
+    labelKey: "ui.settings.advanced.http_user_agent",
+    placeholder: "Mozilla/5.0 (...)",
+    fullWidth: true,
+    withGenerator: true,
+  },
+  {
+    key: "livehime_version_override",
+    labelKey: "ui.settings.advanced.livehime_version",
+    placeholder: "7.54.0.10521",
+  },
+  {
+    key: "livehime_build_override",
+    labelKey: "ui.settings.advanced.livehime_build",
+    placeholder: "10521",
+  },
+  {
+    key: "live_platform",
+    labelKey: "ui.settings.advanced.live_platform",
+    placeholder: "pc_link / pc / android_link",
+    fullWidth: true,
+  },
+];
 
 export function AdvancedSettingsSection({
   locale,
@@ -23,19 +102,9 @@ export function AdvancedSettingsSection({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const clearAdvancedConfig = () => {
-    onChangeConfig("host_www", "");
-    onChangeConfig("host_api", "");
-    onChangeConfig("host_live_api", "");
-    onChangeConfig("host_passport", "");
-    onChangeConfig("host_live_web", "");
-    onChangeConfig("cookie_domain", "");
-    onChangeConfig("danmu_host", "");
-    onChangeConfig("app_key", "");
-    onChangeConfig("app_sec", "");
-    onChangeConfig("http_user_agent", "");
-    onChangeConfig("livehime_version_override", "");
-    onChangeConfig("livehime_build_override", "");
-    onChangeConfig("live_platform", "");
+    for (const field of ADVANCED_FIELDS) {
+      onChangeConfig(field.key, "");
+    }
   };
 
   return (
@@ -58,7 +127,9 @@ export function AdvancedSettingsSection({
         />
       </button>
 
-      <p className="mt-1.5 text-xs text-gray-400 font-medium">{t(locale, "ui.settings.advanced.desc")}</p>
+      <p className="mt-1.5 text-xs font-medium text-gray-400">
+        {t(locale, "ui.settings.advanced.desc")}
+      </p>
       <div className="mt-3 flex justify-end">
         <button
           type="button"
@@ -71,135 +142,46 @@ export function AdvancedSettingsSection({
 
       {showAdvanced && (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.host_www")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.host_www}
-              onChange={(event) => onChangeConfig("host_www", event.target.value)}
-              placeholder="www.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.host_api")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.host_api}
-              onChange={(event) => onChangeConfig("host_api", event.target.value)}
-              placeholder="api.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.host_live_api")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.host_live_api}
-              onChange={(event) => onChangeConfig("host_live_api", event.target.value)}
-              placeholder="api.live.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.host_passport")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.host_passport}
-              onChange={(event) => onChangeConfig("host_passport", event.target.value)}
-              placeholder="passport.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.host_live_web")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.host_live_web}
-              onChange={(event) => onChangeConfig("host_live_web", event.target.value)}
-              placeholder="live.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.cookie_domain")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.cookie_domain}
-              onChange={(event) => onChangeConfig("cookie_domain", event.target.value)}
-              placeholder=".bilibili.com"
-            />
-          </label>
-          <label className="space-y-1 sm:col-span-2">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.danmu_host")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.danmu_host}
-              onChange={(event) => onChangeConfig("danmu_host", event.target.value)}
-              placeholder="broadcastlv.chat.bilibili.com"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.app_key")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.app_key}
-              onChange={(event) => onChangeConfig("app_key", event.target.value)}
-              placeholder="aae92bc66f3edfab"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.app_sec")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.app_sec}
-              onChange={(event) => onChangeConfig("app_sec", event.target.value)}
-              placeholder="af125a0d5279fd576c1b4418a3e8276d"
-            />
-          </label>
-          <div className="space-y-1 sm:col-span-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide font-medium">
-                {t(locale, "ui.settings.advanced.http_user_agent")}
-              </span>
-              <button
-                type="button"
-                onClick={() => void onGenerateHttpUserAgent()}
-                className="rounded border border-white/10 px-2 py-0.5 text-[9px] font-semibold text-gray-300 transition-colors hover:border-white/20 hover:bg-white/8 hover:text-white"
+          {ADVANCED_FIELDS.map((field) =>
+            field.withGenerator ? (
+              <div key={field.key} className="space-y-1 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold tracking-wide text-gray-500 uppercase">
+                    {t(locale, field.labelKey)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void onGenerateHttpUserAgent()}
+                    className="rounded border border-white/10 px-2 py-0.5 text-[9px] font-semibold text-gray-300 transition-colors hover:border-white/20 hover:bg-white/8 hover:text-white"
+                  >
+                    {t(locale, "ui.settings.advanced.http_user_agent.generate")}
+                  </button>
+                </div>
+                <input
+                  className={SETTINGS_INPUT_CLASS}
+                  value={appConfig[field.key]}
+                  onChange={(event) => onChangeConfig(field.key, event.target.value)}
+                  placeholder={field.placeholder}
+                />
+              </div>
+            ) : (
+              <label
+                key={field.key}
+                className={`space-y-1 ${field.fullWidth ? "sm:col-span-2" : ""}`}
               >
-                {t(locale, "ui.settings.advanced.http_user_agent.generate")}
-              </button>
-            </div>
-            <input
-              className={inputClass}
-              value={appConfig.http_user_agent}
-              onChange={(event) => onChangeConfig("http_user_agent", event.target.value)}
-              placeholder="Mozilla/5.0 (...)"
-            />
-          </div>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.livehime_version")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.livehime_version_override}
-              onChange={(event) => onChangeConfig("livehime_version_override", event.target.value)}
-              placeholder="7.54.0.10521"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.livehime_build")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.livehime_build_override}
-              onChange={(event) => onChangeConfig("livehime_build_override", event.target.value)}
-              placeholder="10521"
-            />
-          </label>
-          <label className="space-y-1 sm:col-span-2">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t(locale, "ui.settings.advanced.live_platform")}</span>
-            <input
-              className={inputClass}
-              value={appConfig.live_platform}
-              onChange={(event) => onChangeConfig("live_platform", event.target.value)}
-              placeholder="pc_link / pc / android_link"
-            />
-          </label>
-          <p className="sm:col-span-2 text-[10px] text-gray-500 leading-relaxed font-medium">
+                <span className="text-[10px] font-bold tracking-wide text-gray-500 uppercase">
+                  {t(locale, field.labelKey)}
+                </span>
+                <input
+                  className={SETTINGS_INPUT_CLASS}
+                  value={appConfig[field.key]}
+                  onChange={(event) => onChangeConfig(field.key, event.target.value)}
+                  placeholder={field.placeholder}
+                />
+              </label>
+            ),
+          )}
+          <p className="text-[10px] font-medium leading-relaxed text-gray-500 sm:col-span-2">
             {t(locale, "ui.settings.advanced.hint")}
           </p>
         </div>

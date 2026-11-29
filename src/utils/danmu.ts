@@ -4,8 +4,10 @@ import type {
   DanmuEmoticon,
   DanmuMsg,
   LiveEmoticonPackage,
+  User,
 } from "../types/studio";
 import { normalizeAssetUrl } from "./assetUrl";
+import { t, type LocaleSetting } from "./i18n";
 
 export { normalizeAssetUrl };
 
@@ -313,4 +315,19 @@ export const shouldFilterDanmuMessage = (
 
   return false;
 };
+
+export const isSelfMessage = (
+  message: DanmuMsg,
+  currentUser: User | null,
+  locale: LocaleSetting,
+): boolean =>
+  Boolean(
+    currentUser &&
+      (message.sender === currentUser.uname ||
+        message.sender_uid === Number(currentUser.uid) ||
+        message.sender === t(locale, "ui.ctrl.me") ||
+        message.sender === "我" ||
+        message.sender === "Me"),
+  );
+
 

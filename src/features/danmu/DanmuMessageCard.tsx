@@ -5,20 +5,11 @@ import type { DanmuMsg, User } from "../../types/studio";
 import type { LocaleSetting } from "../../utils/i18n";
 import { resolveBackendMessage, t, tf } from "../../utils/i18n";
 import { CompactEventStrip } from "./CompactEventStrip";
+import { DanmuSegments } from "./DanmuSegments";
 
-import { resolveEmoticonStyle } from "../../utils/danmu";
+import { isSelfMessage, resolveEmoticonStyle } from "../../utils/danmu";
 
-export { resolveEmoticonStyle };
-
-export const isSelfMessage = (message: DanmuMsg, currentUser: User | null, locale: LocaleSetting) =>
-  Boolean(
-    currentUser &&
-      (message.sender === currentUser.uname ||
-        message.sender_uid === Number(currentUser.uid) ||
-        message.sender === t(locale, "ui.ctrl.me") ||
-        message.sender === "我" ||
-        message.sender === "Me"),
-  );
+export { isSelfMessage, resolveEmoticonStyle };
 
 
 const formatGiftPrice = (rawValue: number) => {
@@ -65,36 +56,9 @@ function DanmuBubbleContent({
   style?: CSSProperties;
   onContextMenu?: React.MouseEventHandler<HTMLDivElement>;
 }) {
-  if (!message.segments?.length) {
-    return (
-      <div className={className} style={style} onContextMenu={onContextMenu}>
-        {resolveBackendMessage(message.content, locale)}
-      </div>
-    );
-  }
-
   return (
     <div className={className} style={style} onContextMenu={onContextMenu}>
-      {message.segments.map((segment, index) =>
-        segment.type === "text" ? (
-          <span key={`${message.id}-text-${index}`} className="whitespace-pre-wrap break-all">
-            {resolveBackendMessage(segment.text, locale)}
-          </span>
-        ) : (
-          <img
-            key={`${message.id}-emoticon-${index}`}
-            src={segment.emoticon.url}
-            alt={segment.text}
-            title={segment.text}
-            className="mx-0.5 inline-block select-none object-contain align-[-0.35rem]"
-            style={resolveEmoticonStyle(
-              segment.emoticon.width,
-              segment.emoticon.height,
-              emoticonHeight,
-            )}
-          />
-        ),
-      )}
+      <DanmuSegments message={message} locale={locale} emoticonHeight={emoticonHeight} />
     </div>
   );
 }

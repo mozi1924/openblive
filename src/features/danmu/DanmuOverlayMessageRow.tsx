@@ -4,17 +4,8 @@ import type { DanmuMsg, User } from "../../types/studio";
 import type { LocaleSetting } from "../../utils/i18n";
 import { resolveBackendMessage, t } from "../../utils/i18n";
 
-import { resolveEmoticonStyle } from "../../utils/danmu";
-
-const isSelfMessage = (message: DanmuMsg, currentUser: User | null, locale: LocaleSetting) =>
-  Boolean(
-    currentUser &&
-      (message.sender === currentUser.uname ||
-        message.sender_uid === Number(currentUser.uid) ||
-        message.sender === t(locale, "ui.ctrl.me") ||
-        message.sender === "我" ||
-        message.sender === "Me"),
-  );
+import { isSelfMessage } from "../../utils/danmu";
+import { DanmuSegments } from "./DanmuSegments";
 
 const pickColorBySender = (sender: string) => {
   const palette = [
@@ -63,39 +54,19 @@ export const formatOverlayDetailedTime = (message: DanmuMsg): string => {
   return (message.time || "").trim();
 };
 
-const renderInlineSegments = (message: DanmuMsg, locale: LocaleSetting, emoticonHeight = 16) => {
-  if (!message.segments?.length) {
-    return resolveBackendMessage(message.content, locale);
-  }
-
-  return message.segments.map((segment, index) =>
-    segment.type === "text" ? (
-      <span key={`${message.id}-text-${index}`} className="whitespace-pre-wrap break-all">
-        {resolveBackendMessage(segment.text, locale)}
-      </span>
-    ) : (
-      <img
-        key={`${message.id}-emoticon-${index}`}
-        src={segment.emoticon.url}
-        alt={segment.text}
-        title={segment.text}
-        className="mx-0.5 inline-block select-none object-contain align-[-0.3rem]"
-        style={resolveEmoticonStyle(
-          segment.emoticon.width,
-          segment.emoticon.height,
-          emoticonHeight,
-        )}
-      />
-    ),
-  );
-};
-
 const resolveOverlayContent = (message: DanmuMsg, locale: LocaleSetting): ReactNode => {
   const content = resolveBackendMessage(message.content, locale).trim();
 
   switch (message.type) {
     case "danmu":
-      return renderInlineSegments(message, locale);
+      return (
+        <DanmuSegments
+          message={message}
+          locale={locale}
+          emoticonHeight={16}
+          emoticonAlignClass="align-[-0.3rem]"
+        />
+      );
     case "gift": {
       const giftName = resolveBackendMessage(message.gift_name || message.content, locale).trim();
       const giftCount = Math.max(message.gift_count ?? 1, 1);
