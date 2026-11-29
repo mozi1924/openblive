@@ -1,11 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import {
-  TOP_NOTICE_DURATION_MS,
+  TOP_NOTICE_DURATION_BY_TONE,
   TOP_NOTICE_ENTER_MS,
   TOP_NOTICE_EXIT_MS,
   type TopNoticeItem,
+  type TopNoticeTone,
 } from "../../types/topNotice";
+
+type TopNoticeToneStyle = {
+  paletteClass: string;
+  iconWrapClass: string;
+  progressClass: string;
+};
+
+const TONE_STYLES: Record<TopNoticeTone, TopNoticeToneStyle> = {
+  success: {
+    paletteClass:
+      "border-emerald-300/28 bg-[linear-gradient(135deg,rgba(16,185,129,0.24),rgba(6,10,18,0.9))] text-emerald-50",
+    iconWrapClass: "bg-emerald-400/14 text-emerald-200 ring-1 ring-emerald-200/18",
+    progressClass: "bg-emerald-300/80",
+  },
+  warning: {
+    paletteClass:
+      "border-amber-300/28 bg-[linear-gradient(135deg,rgba(245,158,11,0.24),rgba(10,10,16,0.92))] text-amber-50",
+    iconWrapClass: "bg-amber-400/14 text-amber-200 ring-1 ring-amber-200/18",
+    progressClass: "bg-amber-300/80",
+  },
+  error: {
+    paletteClass:
+      "border-rose-300/28 bg-[linear-gradient(135deg,rgba(244,63,94,0.22),rgba(9,10,18,0.9))] text-rose-50",
+    iconWrapClass: "bg-rose-400/14 text-rose-200 ring-1 ring-rose-200/18",
+    progressClass: "bg-rose-300/80",
+  },
+};
+
+const renderToneIcon = (tone: TopNoticeTone) => {
+  switch (tone) {
+    case "success":
+      return <CheckCircle2 className="h-4 w-4" />;
+    case "warning":
+      return <AlertTriangle className="h-4 w-4" />;
+    case "error":
+      return <AlertCircle className="h-4 w-4" />;
+  }
+};
 
 type TopNoticeStackProps = {
   notices: TopNoticeItem[];
@@ -31,7 +70,13 @@ export function TopNoticeStack({ notices, onDismiss }: TopNoticeStackProps) {
         const next = nextById.get(item.id);
         if (next) {
           nextById.delete(item.id);
-          if (item.text !== next.text || item.tone !== next.tone || item.phase === "exit") {
+          if (
+            item.text !== next.text ||
+            item.tone !== next.tone ||
+            item.durationMs !== next.durationMs ||
+            item.revision !== next.revision ||
+            item.phase === "exit"
+          ) {
             changed = true;
             return { ...next, phase: "idle" as const };
           }
@@ -137,14 +182,8 @@ export function TopNoticeStack({ notices, onDismiss }: TopNoticeStackProps) {
       aria-atomic="true"
     >
       {renderedNotices.map((notice) => {
-        const isSuccess = notice.tone === "success";
-        const paletteClass = isSuccess
-          ? "border-emerald-300/28 bg-[linear-gradient(135deg,rgba(16,185,129,0.24),rgba(6,10,18,0.9))] text-emerald-50"
-          : "border-rose-300/28 bg-[linear-gradient(135deg,rgba(244,63,94,0.22),rgba(9,10,18,0.9))] text-rose-50";
-        const iconWrapClass = isSuccess
-          ? "bg-emerald-400/14 text-emerald-200 ring-1 ring-emerald-200/18"
-          : "bg-rose-400/14 text-rose-200 ring-1 ring-rose-200/18";
-        const progressClass = isSuccess ? "bg-emerald-300/80" : "bg-rose-300/80";
+        const { paletteClass, iconWrapClass, progressClass } = TONE_STYLES[notice.tone];
+        const durationMs = notice.durationMs ?? TOP_NOTICE_DURATION_BY_TONE[notice.tone];
         const motionClass =
           notice.phase === "enter"
             ? "animate-top-notice-in"
@@ -156,17 +195,14 @@ export function TopNoticeStack({ notices, onDismiss }: TopNoticeStackProps) {
           <div
             key={notice.id}
             data-notice-id={notice.id}
+            data-notice-tone={notice.tone}
             data-notice-state={notice.phase}
             className={`pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-2xl border shadow-[0_22px_52px_rgba(0,0,0,0.42)] backdrop-blur-xl ${paletteClass} ${motionClass}`}
           >
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.16),transparent_58%)] opacity-70" />
             <div className="relative flex items-start gap-3 px-3.5 py-3">
               <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${iconWrapClass}`}>
-                {isSuccess ? (
-                  <CheckCircle2 className="h-4 w-4" />
-                ) : (
-                  <AlertTriangle className="h-4 w-4" />
-                )}
+                {renderToneIcon(notice.tone)}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="min-w-0 text-sm leading-relaxed text-current/95">{notice.text}</p>
@@ -182,9 +218,10 @@ export function TopNoticeStack({ notices, onDismiss }: TopNoticeStackProps) {
             </div>
             <div className="relative h-[3px] w-full overflow-hidden bg-white/8">
               <div
+                key={`${notice.id}-${notice.revision ?? 0}`}
                 data-notice-progress="true"
                 className={`h-full origin-left animate-top-notice-progress ${progressClass}`}
-                style={{ animationDuration: `${TOP_NOTICE_DURATION_MS}ms` }}
+                style={{ animationDuration: `${durationMs}ms` }}
               />
             </div>
           </div>

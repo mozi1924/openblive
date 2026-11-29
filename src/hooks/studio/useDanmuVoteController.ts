@@ -8,6 +8,7 @@ import type {
   LiveVotePanelData,
 } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import {
   DEFAULT_LIVE_VOTE_DURATION,
   isLiveVoteActive,
@@ -20,7 +21,7 @@ const LIVE_VOTE_SYNC_DEBOUNCE_MS = 800;
 type UseDanmuVoteControllerParams = {
   activeUidRef: MutableRefObject<string | null>;
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
 };
 
@@ -116,10 +117,14 @@ export function useDanmuVoteController({
       }
 
       if (!options?.silent && panelError) {
-        append(tf(localeSetting, "ui.ctrl.live_vote_panel_load_failed", { msg: panelError }));
+        append(tf(localeSetting, "ui.ctrl.live_vote_panel_load_failed", { msg: panelError }), "warn", {
+          notify: false,
+        });
       }
       if (!options?.silent && historyError) {
-        append(tf(localeSetting, "ui.ctrl.live_vote_history_load_failed", { msg: historyError }));
+        append(tf(localeSetting, "ui.ctrl.live_vote_history_load_failed", { msg: historyError }), "warn", {
+          notify: false,
+        });
       }
 
       if (requestUid === activeUidRef.current) {
@@ -179,6 +184,8 @@ export function useDanmuVoteController({
             tf(localeSetting, "ui.ctrl.live_online_rank_load_failed", {
               msg: resolveBackendMessage(res.msg, localeSetting),
             }),
+            "warn",
+            { notify: false },
           );
         }
       } catch (error) {
@@ -194,6 +201,8 @@ export function useDanmuVoteController({
             tf(localeSetting, "ui.ctrl.live_online_rank_load_failed", {
               msg: resolveBackendMessage(String(error), localeSetting),
             }),
+            "warn",
+            { notify: false },
           );
         }
       } finally {
@@ -242,7 +251,7 @@ export function useDanmuVoteController({
       return;
     }
     if (isLiveVoteActive(liveVotePanel?.vote_info ?? null)) {
-      append(t(localeSetting, "ui.danmu.vote.create_disabled_active"));
+      append(t(localeSetting, "ui.danmu.vote.create_disabled_active"), "warn");
       return;
     }
 
@@ -260,7 +269,7 @@ export function useDanmuVoteController({
         return;
       }
       if (res.code === 0) {
-        append(tf(localeSetting, "ui.ctrl.live_vote_created", { question }));
+        append(tf(localeSetting, "ui.ctrl.live_vote_created", { question }), "success");
         resetLiveVoteDraft();
         await loadLiveVoteData({ silent: true });
         return;
@@ -269,6 +278,7 @@ export function useDanmuVoteController({
         tf(localeSetting, "ui.ctrl.live_vote_create_failed", {
           msg: resolveBackendMessage(res.msg, localeSetting),
         }),
+        "error",
       );
     } catch (error) {
       if (requestUid !== activeUidRef.current) {
@@ -278,6 +288,7 @@ export function useDanmuVoteController({
         tf(localeSetting, "ui.ctrl.live_vote_create_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
     } finally {
       if (requestUid === activeUidRef.current) {
@@ -322,7 +333,7 @@ export function useDanmuVoteController({
           return;
         }
         if (res.code === 0) {
-          append(t(localeSetting, "ui.ctrl.live_vote_terminated"));
+          append(t(localeSetting, "ui.ctrl.live_vote_terminated"), "success");
           await loadLiveVoteData({ silent: true });
           return;
         }
@@ -330,6 +341,7 @@ export function useDanmuVoteController({
           tf(localeSetting, "ui.ctrl.live_vote_terminate_failed", {
             msg: resolveBackendMessage(res.msg, localeSetting),
           }),
+          "error",
         );
       } catch (error) {
         if (requestUid !== activeUidRef.current) {
@@ -339,6 +351,7 @@ export function useDanmuVoteController({
           tf(localeSetting, "ui.ctrl.live_vote_terminate_failed", {
             msg: resolveBackendMessage(String(error), localeSetting),
           }),
+          "error",
         );
       } finally {
         if (requestUid === activeUidRef.current) {

@@ -10,7 +10,6 @@ import {
 import { useAppShell } from "../../contexts/AppShellContext";
 import { useConfirmDialog } from "../../contexts/ConfirmDialogContext";
 import { useLocale } from "../../contexts/I18nContext";
-import { useTopNotice } from "../../contexts/TopNoticeContext";
 import { useLiveUserManageController } from "../../hooks/studio/useLiveUserManageController";
 
 type ControllerResult = ReturnType<typeof useLiveUserManageController>;
@@ -36,7 +35,6 @@ export function DanmuModerationProvider({
 }) {
   const localeSetting = useLocale();
   const { activeTab, appendLog } = useAppShell();
-  const { pushTopNotice } = useTopNotice();
   const { requestConfirm, getConfirmSelectValue } = useConfirmDialog();
   const [showUserManagePanel, setShowUserManagePanel] = useState(false);
 
@@ -47,7 +45,6 @@ export function DanmuModerationProvider({
     showUserManagePanel,
     requestConfirm,
     getConfirmSelectValue,
-    notifyActionResult: pushTopNotice,
   });
 
   const { changeUserManageTab } = controller.actions;

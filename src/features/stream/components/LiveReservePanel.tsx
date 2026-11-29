@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppShell } from "../../../contexts/AppShellContext";
 import { useI18n } from "../../../contexts/I18nContext";
-import { useTopNotice } from "../../../contexts/TopNoticeContext";
 import { studioApi } from "../../../services/studioApi";
 
 type LiveReservePanelProps = {
@@ -10,7 +9,6 @@ type LiveReservePanelProps = {
 
 export function LiveReservePanel({ currentUid }: LiveReservePanelProps) {
   const { t, tf, resolveBackendMessage } = useI18n();
-  const { pushTopNotice } = useTopNotice();
   const { appendLog } = useAppShell();
 
   const [liveReserveTitle, setLiveReserveTitle] = useState("");
@@ -35,23 +33,17 @@ export function LiveReservePanel({ currentUid }: LiveReservePanelProps) {
     }
     const title = liveReserveTitle.trim();
     if (!title) {
-      const message = t("ui.ctrl.live_reserve_missing_title");
-      appendLog(message);
-      pushTopNotice({ text: message, tone: "error" });
+      appendLog(t("ui.ctrl.live_reserve_missing_title"), "error");
       return;
     }
     if (!liveReserveStartAt.trim()) {
-      const message = t("ui.ctrl.live_reserve_missing_time");
-      appendLog(message);
-      pushTopNotice({ text: message, tone: "error" });
+      appendLog(t("ui.ctrl.live_reserve_missing_time"), "error");
       return;
     }
     const startAt = new Date(liveReserveStartAt);
     const startSeconds = Math.floor(startAt.getTime() / 1000);
     if (!Number.isFinite(startSeconds) || startSeconds <= Math.floor(Date.now() / 1000)) {
-      const message = t("ui.ctrl.live_reserve_invalid_time");
-      appendLog(message);
-      pushTopNotice({ text: message, tone: "error" });
+      appendLog(t("ui.ctrl.live_reserve_invalid_time"), "error");
       return;
     }
 
@@ -67,16 +59,14 @@ export function LiveReservePanel({ currentUid }: LiveReservePanelProps) {
         title,
         time: new Date(startSeconds * 1000).toLocaleString(),
       });
-      appendLog(message);
-      pushTopNotice({ text: message, tone: "success" });
+      appendLog(message, "success");
     } catch (error) {
       if (requestUid !== activeUidRef.current) {
         return;
       }
       const message = resolveBackendMessage(String(error));
       const line = tf("ui.ctrl.live_reserve_create_failed", { msg: message });
-      appendLog(line);
-      pushTopNotice({ text: line, tone: "error" });
+      appendLog(line, "error");
     }
   };
 

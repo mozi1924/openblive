@@ -4,11 +4,12 @@ import { studioApi } from "../../services/studioApi";
 import type { LiveEmoticonPackage } from "../../types/studio";
 import { createLiveEmoticonIndex } from "../../utils/danmu";
 import { resolveBackendMessage, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 
 type UseLiveEmoticonsParams = {
   activeUidRef: MutableRefObject<string | null>;
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
 };
 
 export function useLiveEmoticons({
@@ -45,6 +46,8 @@ export function useLiveEmoticons({
           tf(localeSetting, "ui.ctrl.danmu_emoticon_load_failed", {
             msg: resolveBackendMessage(res.msg, localeSetting),
           }),
+          "warn",
+          { notify: false },
         );
       }
     } catch (error) {
@@ -56,6 +59,8 @@ export function useLiveEmoticons({
         tf(localeSetting, "ui.ctrl.danmu_emoticon_load_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "warn",
+        { notify: false },
       );
     } finally {
       if (requestUid === activeUidRef.current) {

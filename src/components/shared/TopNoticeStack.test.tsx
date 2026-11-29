@@ -69,4 +69,25 @@ describe("TopNoticeStack", () => {
     fireEvent.click(screen.getByRole("button", { name: "dismiss notice" }));
     expect(onDismiss).toHaveBeenCalledWith(1);
   });
+
+  it("renders warning tone and applies custom durationMs on progress bar", () => {
+    const warningNotice: TopNoticeItem = {
+      id: 2,
+      text: "开播前标题审核提示",
+      tone: "warning",
+      durationMs: 5_000,
+      revision: 1,
+    };
+
+    const { container } = render(
+      <TopNoticeStack notices={[warningNotice]} onDismiss={() => undefined} />,
+    );
+
+    const card = container.querySelector("[data-notice-id='2']");
+    expect(card?.getAttribute("data-notice-tone")).toBe("warning");
+    expect(container.textContent).toContain("开播前标题审核提示");
+
+    const progress = container.querySelector("[data-notice-progress='true']") as HTMLElement;
+    expect(progress?.style.animationDuration).toBe("5000ms");
+  });
 });

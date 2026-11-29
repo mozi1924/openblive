@@ -3,12 +3,12 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "reac
 import { studioApi } from "../../services/studioApi";
 import type { DanmuMsg, LiveProfileState, Session } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import { resolveSessionLiveState } from "../../utils/liveStatus";
 import { clearLiveStreamInfoCache, readLiveStreamInfoCache } from "../../utils/liveStreamCache";
 import { normalizeCoverValue, tagsToKey } from "./controllerHelpers";
 import { useTauriEvent } from "../useTauriEvent";
 import { invalidateDashboardCache } from "../../features/dashboard/useDashboardData";
-import type { TopNoticeTone } from "../../types/topNotice";
 
 type UseStudioControllerEffectsParams = {
   cover: string;
@@ -40,7 +40,7 @@ type UseStudioControllerEffectsParams = {
   cancelQrcodeLogin: (reason?: "timeout" | "manual") => void;
   pollLogin: (silent?: boolean) => Promise<void>;
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   setSession: Dispatch<SetStateAction<Session | null>>;
   setRtmp: Dispatch<SetStateAction<import("../../types/studio").StreamInfo | null>>;
   setDanmuListening: Dispatch<SetStateAction<boolean>>;
@@ -50,7 +50,6 @@ type UseStudioControllerEffectsParams = {
   setLinkageStatus: Dispatch<SetStateAction<import("../../types/studio").LinkageStatus | null>>;
   pendingLiveFlowHintSkipRef: MutableRefObject<"start" | "stop" | null>;
   retryStartLive?: () => Promise<void>;
-  pushTopNotice?: (payload: { text: string; tone: TopNoticeTone }) => void;
 };
 
 const QR_LOGIN_POLL_INTERVAL_MS = 2000;
@@ -95,7 +94,6 @@ export function useStudioControllerEffects({
   setLogs,
   setLinkageStatus,
   retryStartLive,
-  pushTopNotice,
 }: UseStudioControllerEffectsParams) {
   useEffect(() => {
     const normalizedCover = normalizeCoverValue(cover);
@@ -248,20 +246,20 @@ export function useStudioControllerEffects({
         if (!ok) {
           const code = String(event.data?.code ?? "UNKNOWN");
           if (action === "start") {
-            append(tf(localeSetting, "ui.ctrl.start_live_failed", { msg: code }));
+            append(tf(localeSetting, "ui.ctrl.start_live_failed", { msg: code }), "error");
           } else {
-            append(tf(localeSetting, "ui.ctrl.stop_live_failed", { msg: code }));
+            append(tf(localeSetting, "ui.ctrl.stop_live_failed", { msg: code }), "error");
           }
           break;
         }
         if (action === "start") {
-          append(t(localeSetting, "ui.ctrl.tray_start"));
+          append(t(localeSetting, "ui.ctrl.tray_start"), "success");
         } else if (event.data?.session_consistent === false) {
-          append(t(localeSetting, "ui.ctrl.stop_live_session_mismatch"));
+          append(t(localeSetting, "ui.ctrl.stop_live_session_mismatch"), "warn");
         } else {
           setRtmp(null);
           clearLiveStreamInfoCache();
-          append(t(localeSetting, "ui.ctrl.tray_stop"));
+          append(t(localeSetting, "ui.ctrl.tray_stop"), "success");
         }
         break;
       }
@@ -271,8 +269,7 @@ export function useStudioControllerEffects({
       }
       case "live.face_auth_failed": {
         const msg = t(localeSetting, "ui.ctrl.face_auth_failed");
-        append(msg);
-        pushTopNotice?.({ text: msg, tone: "error" });
+        append(msg, "error");
         break;
       }
       case "live.cut_off": {
@@ -281,8 +278,7 @@ export function useStudioControllerEffects({
           ? resolveBackendMessage(rawReason, localeSetting)
           : t(localeSetting, "ui.dashboard.last_stop.reason.cut_off");
         const msg = tf(localeSetting, "ui.ctrl.live_cut_off", { reason });
-        append(msg);
-        pushTopNotice?.({ text: msg, tone: "error" });
+        append(msg, "error");
         invalidateDashboardCache(currentUserUid);
         break;
       }
@@ -296,6 +292,7 @@ export function useStudioControllerEffects({
           tf(localeSetting, "ui.ctrl.live_stopped_summary", {
             reason: t(localeSetting, reasonKey),
           }),
+          "info",
         );
         invalidateDashboardCache(currentUserUid);
         break;
@@ -307,11 +304,12 @@ export function useStudioControllerEffects({
             tf(localeSetting, "ui.ctrl.live_precheck_failed", {
               msg: resolveBackendMessage(String(event.data?.error || "UNKNOWN"), localeSetting),
             }),
+            "warn",
           );
           break;
         }
         if (event.data?.skipped) {
-          append(t(localeSetting, "ui.ctrl.live_precheck_skipped"));
+          append(t(localeSetting, "ui.ctrl.live_precheck_skipped"), "info");
           break;
         }
         const auditStatus = Number(event.data?.audit_title_status ?? -1);
@@ -322,9 +320,10 @@ export function useStudioControllerEffects({
               status: String(auditStatus),
               reason,
             }),
+            "warn",
           );
         } else {
-          append(tf(localeSetting, "ui.ctrl.live_precheck_ok", { status: String(auditStatus) }));
+          append(tf(localeSetting, "ui.ctrl.live_precheck_ok", { status: String(auditStatus) }), "info");
         }
         break;
       }
@@ -340,13 +339,14 @@ export function useStudioControllerEffects({
         }
         const running = event.data?.running === true;
         if (running) {
-          append(t(localeSetting, "ui.ctrl.switch_account_danmu_auto_resume_ok"));
+          append(t(localeSetting, "ui.ctrl.switch_account_danmu_auto_resume_ok"), "info");
           break;
         }
         append(
           tf(localeSetting, "ui.ctrl.switch_account_danmu_auto_resume_failed", {
             msg: resolveBackendMessage(String(event.data?.msg || "unknown"), localeSetting),
           }),
+          "warn",
         );
         break;
       }

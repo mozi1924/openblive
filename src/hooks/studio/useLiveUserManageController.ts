@@ -16,17 +16,15 @@ import type {
   ConfirmRequestPayload,
 } from "../../types/confirm";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
-
-type UserManageNoticeTone = "success" | "error";
+import type { AppLogFn } from "../../utils/appLog";
 
 type UseLiveUserManageControllerParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   currentUserUid?: string;
   showUserManagePanel: boolean;
   requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
   getConfirmSelectValue: () => string;
-  notifyActionResult?: (payload: { text: string; tone: UserManageNoticeTone }) => void;
 };
 
 type RefreshListOptions = {
@@ -44,7 +42,7 @@ function usePagedUserList<TData extends { page: number; page_size: number }>(par
   loadFailedKey: string;
   includeCode?: boolean;
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
 }) {
   const { fetcher, defaultPageSize, loadFailedKey, includeCode, localeSetting, append } = params;
   const [loading, setLoading] = useState(false);
@@ -67,6 +65,8 @@ function usePagedUserList<TData extends { page: number; page_size: number }>(par
             tf(localeSetting, loadFailedKey, {
               msg: includeCode ? `${msg} (code: ${res.code})` : msg,
             }),
+            "warn",
+            { notify: false },
           );
         }
       } catch (error) {
@@ -75,6 +75,8 @@ function usePagedUserList<TData extends { page: number; page_size: number }>(par
             tf(localeSetting, loadFailedKey, {
               msg: resolveBackendMessage(String(error), localeSetting),
             }),
+            "warn",
+            { notify: false },
           );
         }
       } finally {
@@ -101,7 +103,6 @@ export function useLiveUserManageController({
   showUserManagePanel,
   requestConfirm,
   getConfirmSelectValue,
-  notifyActionResult,
 }: UseLiveUserManageControllerParams) {
   const [userManageActiveTab, setUserManageActiveTab] = useState<
     "silent" | "blacklist" | "room_admin"
@@ -144,24 +145,12 @@ export function useLiveUserManageController({
     [localeSetting],
   );
 
-  const emitActionResult = useCallback(
-    (text: string, tone: UserManageNoticeTone) => {
-      const message = text.trim();
-      if (message) {
-        notifyActionResult?.({ text: message, tone });
-      }
-    },
-    [notifyActionResult],
-  );
-
   const resolveDanmuTarget = useCallback(
     (message: DanmuMsg, invalidTargetKey: string): { uid: number; name: string } | null => {
       const senderUid = typeof message.sender_uid === "number" ? message.sender_uid : Number.NaN;
       const currentUid = currentUserUid ? Number(currentUserUid) : Number.NaN;
       if (!Number.isFinite(senderUid) || senderUid <= 0 || senderUid === currentUid) {
-        const errorText = t(localeSetting, invalidTargetKey);
-        append(errorText);
-        emitActionResult(errorText, "error");
+        append(t(localeSetting, invalidTargetKey), "error");
         return null;
       }
       const name =
@@ -169,7 +158,7 @@ export function useLiveUserManageController({
         t(localeSetting, "ui.danmu.sender.anonymous");
       return { uid: senderUid, name };
     },
-    [append, currentUserUid, emitActionResult, localeSetting],
+    [append, currentUserUid, localeSetting],
   );
 
   const requestMuteUserByDanmu = useCallback(
@@ -209,8 +198,7 @@ export function useLiveUserManageController({
           name: target.name,
           duration: durationLabel,
         });
-        append(okText);
-        emitActionResult(okText, "success");
+        append(okText, "success");
         if (showUserManagePanel) {
           void silentListState.refresh({ silent: true });
         }
@@ -219,12 +207,10 @@ export function useLiveUserManageController({
       const failText = tf(localeSetting, "ui.ctrl.live_silent_user_add_failed", {
         msg: resolveBackendMessage(res.msg, localeSetting),
       });
-      append(failText);
-      emitActionResult(failText, "error");
+      append(failText, "error");
     },
     [
       append,
-      emitActionResult,
       getConfirmSelectValue,
       localeSetting,
       muteDurationOptions,
@@ -257,8 +243,7 @@ export function useLiveUserManageController({
       const res = await studioApi.addBlackUser(target.uid);
       if (res.code === 0) {
         const okText = tf(localeSetting, "ui.ctrl.live_black_user_added", { name: target.name });
-        append(okText);
-        emitActionResult(okText, "success");
+        append(okText, "success");
         if (showUserManagePanel) {
           void blackListState.refresh({ silent: true });
         }
@@ -267,13 +252,11 @@ export function useLiveUserManageController({
       const failText = tf(localeSetting, "ui.ctrl.live_black_user_add_failed", {
         msg: resolveBackendMessage(res.msg, localeSetting),
       });
-      append(failText);
-      emitActionResult(failText, "error");
+      append(failText, "error");
     },
     [
       append,
       blackListState,
-      emitActionResult,
       localeSetting,
       requestConfirm,
       resolveDanmuTarget,
@@ -314,18 +297,16 @@ export function useLiveUserManageController({
       const res = await options.action(target.uid);
       if (res.code === 0) {
         const okText = tf(localeSetting, options.okKey, { name: target.name });
-        append(okText);
-        emitActionResult(okText, "success");
+        append(okText, "success");
         void roomAdminListState.refresh({ silent: true });
         return;
       }
       const failText = tf(localeSetting, options.failKey, {
         msg: `${resolveBackendMessage(res.msg, localeSetting)} (code: ${res.code})`,
       });
-      append(failText);
-      emitActionResult(failText, "error");
+      append(failText, "error");
     },
-    [append, emitActionResult, localeSetting, requestConfirm, resolveDanmuTarget, roomAdminListState],
+    [append, localeSetting, requestConfirm, resolveDanmuTarget, roomAdminListState],
   );
 
   const requestRoomAdminByDanmu = useCallback(
@@ -382,7 +363,7 @@ export function useLiveUserManageController({
 
       const res = await options.action();
       if (res.code === 0) {
-        append(tf(localeSetting, options.okKey, { name }));
+        append(tf(localeSetting, options.okKey, { name }), "success");
         await options.refresh();
         return;
       }
@@ -391,6 +372,7 @@ export function useLiveUserManageController({
         tf(localeSetting, options.failKey, {
           msg: options.includeCode ? `${msg} (code: ${res.code})` : msg,
         }),
+        "error",
       );
     },
     [append, localeSetting, requestConfirm],

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { studioApi } from "../../services/studioApi";
 import type { LiveProfileState, User } from "../../types/studio";
-import type { TopNoticeTone } from "../../types/topNotice";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import {
   buildSectionStatus,
   normalizeCoverValue,
@@ -14,8 +14,7 @@ import type { PendingCoverUpload } from "./useLiveCoverController";
 
 type UseLiveRoomMetaControllerParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
-  pushTopNotice: (payload: { text: string; tone: TopNoticeTone }) => void;
+  append: AppLogFn;
   activeUidRef: MutableRefObject<string | null>;
   areaDirtyRef: MutableRefObject<boolean>;
   setCurrentUser: Dispatch<SetStateAction<User | null>>;
@@ -30,7 +29,6 @@ type UseLiveRoomMetaControllerParams = {
 export function useLiveRoomMetaController({
   localeSetting,
   append,
-  pushTopNotice,
   activeUidRef,
   areaDirtyRef,
   setCurrentUser,
@@ -160,7 +158,7 @@ export function useLiveRoomMetaController({
         }
       }
     }
-    append(t(localeSetting, "ui.ctrl.partitions_synced"));
+    append(t(localeSetting, "ui.ctrl.partitions_synced"), "info");
   }, [append, localeSetting]);
 
   const submitRoomNews = useCallback(
@@ -171,9 +169,7 @@ export function useLiveRoomMetaController({
         return;
       }
       if (roomNews.trim().length > 60) {
-        const message = t(localeSetting, "ui.ctrl.room_news_too_long");
-        append(message);
-        pushTopNotice({ text: message, tone: "error" });
+        append(t(localeSetting, "ui.ctrl.room_news_too_long"), "error");
         return;
       }
       try {
@@ -190,20 +186,16 @@ export function useLiveRoomMetaController({
         setCurrentUser((prev) =>
           prev ? { ...prev, last_room_news: persistedContent } : prev,
         );
-        const message = t(localeSetting, "ui.ctrl.room_news_set_ok");
-        append(message);
-        pushTopNotice({ text: message, tone: "success" });
+        append(t(localeSetting, "ui.ctrl.room_news_set_ok"), "success");
       } catch (error) {
         if (requestUid !== activeUidRef.current) {
           return;
         }
         const message = resolveBackendMessage(String(error), localeSetting);
-        const line = tf(localeSetting, "ui.ctrl.room_news_set_failed", { msg: message });
-        append(line);
-        pushTopNotice({ text: line, tone: "error" });
+        append(tf(localeSetting, "ui.ctrl.room_news_set_failed", { msg: message }), "error");
       }
     },
-    [activeUidRef, append, localeSetting, pushTopNotice, roomNews, setCurrentUser],
+    [activeUidRef, append, localeSetting, roomNews, setCurrentUser],
   );
 
   const changeParent = useCallback(

@@ -5,14 +5,14 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { ActiveTab } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 
 const APP_UPDATE_POLL_INTERVAL_MS = 60 * 60 * 1000;
 const RELEASES_PAGE_URL = "https://github.com/mozi1924/openblive/releases";
 
 type UseAppUpdateControllerParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
-  notifyActionResult: (payload: { text: string; tone: "success" | "error" }) => void;
+  append: AppLogFn;
   requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
   requestAlert: (payload: ConfirmRequestPayload) => Promise<void>;
   revealMainWindowForAction: () => Promise<void>;
@@ -22,7 +22,6 @@ type UseAppUpdateControllerParams = {
 export function useAppUpdateController({
   localeSetting,
   append,
-  notifyActionResult,
   requestConfirm,
   requestAlert,
   revealMainWindowForAction,
@@ -76,8 +75,7 @@ export function useAppUpdateController({
             const message = tf(localeSetting, "ui.project.update.none", {
               version: appVersion || "--",
             });
-            append(message);
-            notifyActionResult({ text: message, tone: "success" });
+            append(message, "success");
           }
           return;
         }
@@ -111,8 +109,7 @@ export function useAppUpdateController({
           const message = tf(localeSetting, "ui.project.update.error.check", {
             msg: resolveBackendMessage(String(error), localeSetting),
           });
-          append(message);
-          notifyActionResult({ text: message, tone: "error" });
+          append(message, "error");
         }
       } finally {
         setCheckingAppUpdate(false);
@@ -148,16 +145,14 @@ export function useAppUpdateController({
     try {
       await update.downloadAndInstall();
       const message = tf(localeSetting, "ui.project.update.install.done", { version: update.version });
-      append(message);
-      notifyActionResult({ text: message, tone: "success" });
+      append(message, "success");
       setAvailableAppUpdateVersion(null);
       replacePendingAppUpdate(null);
     } catch (error) {
       const message = tf(localeSetting, "ui.project.update.error.install", {
         msg: resolveBackendMessage(String(error), localeSetting),
       });
-      append(message);
-      notifyActionResult({ text: message, tone: "error" });
+      append(message, "error");
     } finally {
       setInstallingAppUpdate(false);
     }
@@ -166,7 +161,6 @@ export function useAppUpdateController({
     checkAppUpdate,
     installingAppUpdate,
     localeSetting,
-    notifyActionResult,
     replacePendingAppUpdate,
   ]);
 
@@ -196,7 +190,7 @@ export function useAppUpdateController({
 
     if (appBundleType === "app") {
       await openReleasePage();
-      append(t(localeSetting, "ui.project.update.dmg.opened"));
+      append(t(localeSetting, "ui.project.update.dmg.opened"), "info");
       return;
     }
 
@@ -209,7 +203,6 @@ export function useAppUpdateController({
     downloadAndInstallAppUpdate,
     localeSetting,
     openReleasePage,
-    notifyActionResult,
     requestAlert,
   ]);
 

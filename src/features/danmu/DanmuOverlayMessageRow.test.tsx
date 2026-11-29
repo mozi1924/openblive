@@ -19,7 +19,7 @@ describe("DanmuOverlayMessageRow", () => {
     cleanup();
   });
 
-  it("renders a plain danmu row with compact timestamp, detailed hover timestamp, and inline emoticons", () => {
+  it("renders a plain danmu row without inline compact timestamp, keeping hover-only detailed timestamp and inline emoticons", () => {
     const createdAtMs = new Date(2026, 10, 29, 12, 34, 56).getTime();
     const message: DanmuMsg = {
       id: "1",
@@ -49,13 +49,16 @@ describe("DanmuOverlayMessageRow", () => {
       </I18nProvider>,
     );
 
-    expect(container.textContent).toContain("12:34");
+    expect(container.textContent).not.toMatch(/^12:34\b/);
     expect(container.textContent).toContain("Viewer:");
     expect(container.textContent).toContain("hello");
     expect(screen.getByAltText("[doge]")).toBeTruthy();
     const row = container.firstElementChild as HTMLElement;
     expect(row.getAttribute("title")).toBe("2026-11-29 12:34:56");
-    expect(screen.getByLabelText("detailed-timestamp").textContent).toBe("2026-11-29 12:34:56");
+    const detailedBadge = screen.getByLabelText("detailed-timestamp");
+    expect(detailedBadge.textContent).toBe("2026-11-29 12:34:56");
+    expect(detailedBadge.className).toContain("opacity-0");
+    expect(detailedBadge.className).toContain("group-hover:opacity-100");
   });
 
   it("flattens system style messages without a sender prefix", () => {
@@ -73,7 +76,7 @@ describe("DanmuOverlayMessageRow", () => {
       </I18nProvider>,
     );
 
-    expect(container.textContent).toContain("12:00");
+    expect(container.textContent).not.toMatch(/^12:00\b/);
     expect(container.textContent).toContain("直播已开始");
     expect(screen.getByLabelText("detailed-timestamp").textContent).toBe("12:00:01");
   });

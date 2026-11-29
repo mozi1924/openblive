@@ -37,7 +37,7 @@ export function StreamEndpointsPanel({ rtmp }: StreamEndpointsPanelProps) {
       }
       timerRef.current = window.setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      appendLog(t("ui.ctrl.copy_failed"));
+      appendLog(t("ui.ctrl.copy_failed"), "error");
     }
   };
 

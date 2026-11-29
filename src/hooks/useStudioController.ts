@@ -11,6 +11,13 @@ import type {
   User,
 } from "../types/studio";
 import { t, tf } from "../utils/i18n";
+import {
+  formatAppLogPayload,
+  resolveNoticeToneForLogLevel,
+  type AppLogFn,
+  type AppLogLevel,
+  type AppLogOptions,
+} from "../utils/appLog";
 import { resolveSessionLiveState } from "../utils/liveStatus";
 import { clearLiveStreamInfoCache, readLiveStreamInfoCache } from "../utils/liveStreamCache";
 import {
@@ -87,15 +94,23 @@ export function useStudioController() {
 
   useWindowDrag(sidebarDragRef, headerDragRef);
 
-  const append = useCallback((line: string) => {
-    const message = line.trim();
-    if (!message) {
-      return;
-    }
-    void studioApi.pushAppLog(message).catch(() => {
-      setLogs((prev) => [message, ...prev].slice(0, 300));
-    });
-  }, []);
+  const append = useCallback<AppLogFn>(
+    (line: string, level: AppLogLevel = "info", options?: AppLogOptions) => {
+      const message = line.trim();
+      if (!message) {
+        return;
+      }
+      const formatted = formatAppLogPayload(message, level);
+      void studioApi.pushAppLog(formatted).catch(() => {
+        setLogs((prev) => [formatted, ...prev].slice(0, 300));
+      });
+      const tone = resolveNoticeToneForLogLevel(level);
+      if (tone && options?.notify !== false) {
+        pushTopNotice({ text: message, tone });
+      }
+    },
+    [pushTopNotice],
+  );
 
   const syncTrayMenu = useCallback(async () => {
     await studioApi.refreshTrayMenu().catch(() => undefined);
@@ -137,7 +152,6 @@ export function useStudioController() {
   const coverController = useLiveCoverController({
     localeSetting,
     append,
-    pushTopNotice,
     activeUidRef,
     currentUserRef,
     profileState,
@@ -171,7 +185,6 @@ export function useStudioController() {
   const roomMetaController = useLiveRoomMetaController({
     localeSetting,
     append,
-    pushTopNotice,
     activeUidRef,
     areaDirtyRef,
     setCurrentUser,
@@ -292,7 +305,11 @@ export function useStudioController() {
     if (nextSession?.from_cache) {
       const errorCode = nextSession.error_code || "SYNC_FAILED";
       if (syncStatusCacheHintRef.current !== errorCode) {
-        append(tf(localeSetting, "ui.ctrl.sync_status_cache_hint", { code: errorCode }));
+        append(
+          tf(localeSetting, "ui.ctrl.sync_status_cache_hint", { code: errorCode }),
+          "warn",
+          { notify: false },
+        );
         syncStatusCacheHintRef.current = errorCode;
       }
     } else {
@@ -303,7 +320,10 @@ export function useStudioController() {
 
   const handleRealtimeDanmuMessage = useCallback(
     (message: DanmuMsg) => {
-      append(tf(localeSetting, "ui.ctrl.danmu_event", { cmd: message.type.toUpperCase() }));
+      append(
+        tf(localeSetting, "ui.ctrl.danmu_event", { cmd: message.type.toUpperCase() }),
+        "info",
+      );
     },
     [append, localeSetting],
   );
@@ -391,7 +411,6 @@ export function useStudioController() {
     setCurrentUser,
     applyProfileState,
     areaDirtyRef,
-    notifyActionResult: pushTopNotice,
   });
   const {
     actions: {
@@ -578,7 +597,6 @@ export function useStudioController() {
     setLogs,
     setLinkageStatus,
     retryStartLive,
-    pushTopNotice,
   });
 
   return {

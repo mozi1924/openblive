@@ -7,9 +7,9 @@ import type {
   LiveProfileState,
   User,
 } from "../../types/studio";
-import type { TopNoticeTone } from "../../types/topNotice";
 import { prepareLiveCoverUpload } from "../../utils/coverUpload";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import { normalizeCoverValue } from "./controllerHelpers";
 
 export type PendingCoverUpload = {
@@ -21,8 +21,7 @@ export type PendingCoverUpload = {
 
 type UseLiveCoverControllerParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
-  pushTopNotice: (payload: { text: string; tone: TopNoticeTone }) => void;
+  append: AppLogFn;
   activeUidRef: MutableRefObject<string | null>;
   currentUserRef: MutableRefObject<User | null>;
   profileState: LiveProfileState;
@@ -34,7 +33,6 @@ type UseLiveCoverControllerParams = {
 export function useLiveCoverController({
   localeSetting,
   append,
-  pushTopNotice,
   activeUidRef,
   currentUserRef,
   profileState,
@@ -104,6 +102,8 @@ export function useLiveCoverController({
         tf(localeSetting, "ui.ctrl.cover_history_load_failed", {
           msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.api_error"), localeSetting),
         }),
+        "warn",
+        { notify: false },
       );
     } catch (error) {
       if (requestUid !== activeUidRef.current) {
@@ -113,6 +113,8 @@ export function useLiveCoverController({
         tf(localeSetting, "ui.ctrl.cover_history_load_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "warn",
+        { notify: false },
       );
     } finally {
       if (requestUid === activeUidRef.current) {
@@ -150,6 +152,8 @@ export function useLiveCoverController({
           tf(localeSetting, "ui.ctrl.cover_advice_load_failed", {
             msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.api_error"), localeSetting),
           }),
+          "warn",
+          { notify: false },
         );
       } catch (error) {
         if (requestUid !== activeUidRef.current) {
@@ -160,6 +164,8 @@ export function useLiveCoverController({
           tf(localeSetting, "ui.ctrl.cover_advice_load_failed", {
             msg: resolveBackendMessage(String(error), localeSetting),
           }),
+          "warn",
+          { notify: false },
         );
       } finally {
         if (requestUid === activeUidRef.current) {
@@ -203,9 +209,7 @@ export function useLiveCoverController({
         file.type.startsWith("image/") ||
         /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
       if (!isImageFile) {
-        const message = t(localeSetting, "ui.ctrl.cover_invalid_file");
-        append(message);
-        pushTopNotice({ text: message, tone: "error" });
+        append(t(localeSetting, "ui.ctrl.cover_invalid_file"), "error");
         return;
       }
       try {
@@ -223,12 +227,10 @@ export function useLiveCoverController({
         setCoverRenderSrc(prepared.dataUrl);
         setCoverAdvice(null);
       } catch {
-        const message = t(localeSetting, "ui.ctrl.cover_read_failed");
-        append(message);
-        pushTopNotice({ text: message, tone: "error" });
+        append(t(localeSetting, "ui.ctrl.cover_read_failed"), "error");
       }
     },
-    [append, localeSetting, pushTopNotice],
+    [append, localeSetting],
   );
 
   const submitCover = useCallback(async () => {
@@ -239,9 +241,7 @@ export function useLiveCoverController({
       return;
     }
     if (!remoteCover && !uploadPayload) {
-      const message = t(localeSetting, "ui.ctrl.cover_missing");
-      append(message);
-      pushTopNotice({ text: message, tone: "error" });
+      append(t(localeSetting, "ui.ctrl.cover_missing"), "error");
       return;
     }
 
@@ -302,9 +302,7 @@ export function useLiveCoverController({
       }
       await refreshLiveCoverHistory();
       await refreshLiveCoverAdvice(persistedCover);
-      const message = t(localeSetting, "ui.ctrl.cover_apply_ok");
-      append(message);
-      pushTopNotice({ text: message, tone: "success" });
+      append(t(localeSetting, "ui.ctrl.cover_apply_ok"), "success");
     } catch (error) {
       if (requestUid !== activeUidRef.current) {
         return;
@@ -318,9 +316,7 @@ export function useLiveCoverController({
           message,
         },
       }));
-      const line = tf(localeSetting, "ui.ctrl.cover_apply_failed", { msg: message });
-      append(line);
-      pushTopNotice({ text: line, tone: "error" });
+      append(tf(localeSetting, "ui.ctrl.cover_apply_failed", { msg: message }), "error");
     }
   }, [
     activeUidRef,
@@ -329,7 +325,6 @@ export function useLiveCoverController({
     cover,
     localeSetting,
     pendingCoverUpload,
-    pushTopNotice,
     refreshLiveCoverAdvice,
     refreshLiveCoverHistory,
     resolvePersistedCoverUrl,

@@ -4,11 +4,12 @@ import { studioApi } from "../../services/studioApi";
 import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { LiveProfileState, User } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import { normalizeTags, splitTagInput } from "./controllerHelpers";
 
 type UseLiveProfileActionsParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   activeUidRef: MutableRefObject<string | null>;
   requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
   partitions: Record<string, string[]>;
@@ -25,7 +26,6 @@ type UseLiveProfileActionsParams = {
   setCurrentUser: Dispatch<SetStateAction<User | null>>;
   applyProfileState: (nextState?: LiveProfileState | null) => void;
   areaDirtyRef: MutableRefObject<boolean>;
-  notifyActionResult?: (payload: { text: string; tone: "success" | "error" }) => void;
 };
 
 /**
@@ -50,17 +50,8 @@ export function useLiveProfileActions({
   setCurrentUser,
   applyProfileState,
   areaDirtyRef,
-  notifyActionResult,
 }: UseLiveProfileActionsParams) {
   const addTagSubmittingRef = useRef(false);
-
-  const emitActionResult = useCallback((text: string, tone: "success" | "error") => {
-    const message = text.trim();
-    if (!message) {
-      return;
-    }
-    notifyActionResult?.({ text: message, tone });
-  }, [notifyActionResult]);
 
   const applyRemoteLiveTags = useCallback((
     nextTags: string[] | undefined,
@@ -106,9 +97,8 @@ export function useLiveProfileActions({
     const message = tf(localeSetting, "ui.ctrl.tags_set_failed", {
       msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.tags_set_failed_default"), localeSetting),
     });
-    append(message);
-    emitActionResult(message, "error");
-  }, [activeUidRef, append, applyRemoteLiveTags, emitActionResult, localeSetting]);
+    append(message, "error");
+  }, [activeUidRef, append, applyRemoteLiveTags, localeSetting]);
 
   const submitArea = useCallback(
     async (event: FormEvent) => {
@@ -141,7 +131,10 @@ export function useLiveProfileActions({
               : prev,
           );
           areaDirtyRef.current = false;
-          append(tf(localeSetting, "ui.ctrl.area_set_ok", { parent: submittedParent, child: submittedChild }));
+          append(
+            tf(localeSetting, "ui.ctrl.area_set_ok", { parent: submittedParent, child: submittedChild }),
+            "success",
+          );
           return;
         }
         setProfileState((prev) => ({
@@ -152,7 +145,10 @@ export function useLiveProfileActions({
             message: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.area_set_failed_default"), localeSetting),
           },
         }));
-        append(tf(localeSetting, "ui.ctrl.area_set_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+        append(
+          tf(localeSetting, "ui.ctrl.area_set_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }),
+          "error",
+        );
       } catch (error) {
         if (requestUid !== activeUidRef.current) {
           return;
@@ -166,7 +162,7 @@ export function useLiveProfileActions({
             message,
           },
         }));
-        append(tf(localeSetting, "ui.ctrl.area_set_failed", { msg: message }));
+        append(tf(localeSetting, "ui.ctrl.area_set_failed", { msg: message }), "error");
       }
     },
     [activeUidRef, append, applyProfileState, areaDirtyRef, child, localeSetting, parent, setCurrentUser, setProfileState],
@@ -195,7 +191,7 @@ export function useLiveProfileActions({
           setCurrentUser((prev) =>
             prev ? { ...prev, last_title: submittedTitle, live_profile_state: res.data?.profile_state } : prev,
           );
-          append(t(localeSetting, "ui.ctrl.title_set_ok"));
+          append(t(localeSetting, "ui.ctrl.title_set_ok"), "success");
           return;
         }
         setProfileState((prev) => ({
@@ -206,7 +202,10 @@ export function useLiveProfileActions({
             message: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.title_set_failed_default"), localeSetting),
           },
         }));
-        append(tf(localeSetting, "ui.ctrl.title_set_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+        append(
+          tf(localeSetting, "ui.ctrl.title_set_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }),
+          "error",
+        );
       } catch (error) {
         if (requestUid !== activeUidRef.current) {
           return;
@@ -220,7 +219,7 @@ export function useLiveProfileActions({
             message,
           },
         }));
-        append(tf(localeSetting, "ui.ctrl.title_set_failed", { msg: message }));
+        append(tf(localeSetting, "ui.ctrl.title_set_failed", { msg: message }), "error");
       }
     },
     [activeUidRef, append, applyProfileState, localeSetting, setCurrentUser, setProfileState, title],
@@ -271,8 +270,7 @@ export function useLiveProfileActions({
               tag: normalizedTag,
               status: t(localeSetting, `ui.stream.tags.audit.status.${String(auditStatus)}`),
             });
-            append(message);
-            emitActionResult(message, "success");
+            append(message, "success");
           } else {
             const failMessage = tf(localeSetting, "ui.ctrl.tag_add_failed", {
               tag: normalizedTag,
@@ -286,8 +284,7 @@ export function useLiveProfileActions({
                 message: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.tags_set_failed_default"), localeSetting),
               },
             }));
-            append(failMessage);
-            emitActionResult(failMessage, "error");
+            append(failMessage, "error");
           }
         } catch (error) {
           if (requestUid !== activeUidRef.current) {
@@ -306,8 +303,7 @@ export function useLiveProfileActions({
               message,
             },
           }));
-          append(failMessage);
-          emitActionResult(failMessage, "error");
+          append(failMessage, "error");
         }
         if (index < parsed.length - 1) {
           await new Promise<void>((resolve) => {
@@ -324,7 +320,6 @@ export function useLiveProfileActions({
     append,
     addTagSubmittingRef,
     applyRemoteLiveTags,
-    emitActionResult,
     localeSetting,
     setProfileState,
     setTagInput,
@@ -358,8 +353,7 @@ export function useLiveProfileActions({
       if (res.code === 0 && res.data) {
         applyRemoteLiveTags(res.data.tags, res.data.tag_items, res.data.profile_state);
         const message = tf(localeSetting, "ui.ctrl.tag_remove_ok", { tag });
-        append(message);
-        emitActionResult(message, "success");
+        append(message, "success");
         return;
       }
       const failMessage = tf(localeSetting, "ui.ctrl.tag_remove_failed", {
@@ -374,8 +368,7 @@ export function useLiveProfileActions({
           message: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.tags_set_failed_default"), localeSetting),
         },
       }));
-      append(failMessage);
-      emitActionResult(failMessage, "error");
+      append(failMessage, "error");
     } catch (error) {
       if (requestUid !== activeUidRef.current) {
         return;
@@ -390,10 +383,9 @@ export function useLiveProfileActions({
           message,
         },
       }));
-      append(failMessage);
-      emitActionResult(failMessage, "error");
+      append(failMessage, "error");
     }
-  }, [activeUidRef, append, applyRemoteLiveTags, emitActionResult, localeSetting, requestConfirm, setProfileState]);
+  }, [activeUidRef, append, applyRemoteLiveTags, localeSetting, requestConfirm, setProfileState]);
 
   const applyRecentArea = useCallback((nextParent: string, nextChild: string) => {
     if (!nextParent || !nextChild) {
@@ -401,13 +393,19 @@ export function useLiveProfileActions({
     }
     const availableChildren = partitions[nextParent] || [];
     if (!availableChildren.includes(nextChild)) {
-      append(tf(localeSetting, "ui.ctrl.quick_area_invalid", { parent: nextParent, child: nextChild }));
+      append(
+        tf(localeSetting, "ui.ctrl.quick_area_invalid", { parent: nextParent, child: nextChild }),
+        "warn",
+      );
       return;
     }
     areaDirtyRef.current = true;
     setParent(nextParent);
     setChild(nextChild);
-    append(tf(localeSetting, "ui.ctrl.quick_area_applied", { parent: nextParent, child: nextChild }));
+    append(
+      tf(localeSetting, "ui.ctrl.quick_area_applied", { parent: nextParent, child: nextChild }),
+      "info",
+    );
   }, [append, areaDirtyRef, localeSetting, partitions, setChild, setParent]);
 
   return {

@@ -6,6 +6,7 @@ import type {
   User,
 } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import { isValidUser, normalizeProfileState } from "./controllerHelpers";
 
 type RequestConfirmPayload = {
@@ -17,7 +18,7 @@ type RequestConfirmPayload = {
 
 type UseAccountControllerParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   qrcode: string;
   qrcodeKey: string;
   activeUidRef: MutableRefObject<string | null>;
@@ -142,7 +143,7 @@ export function useAccountController({
       resetQrLoginState();
       setQrLoginTimedOut(reason === "timeout");
       if (reason === "timeout") {
-        append(t(localeSetting, "ui.ctrl.qr_login_timeout"));
+        append(t(localeSetting, "ui.ctrl.qr_login_timeout"), "warn");
       }
     },
     [append, localeSetting, qrcode, qrcodeKey, resetQrLoginState, setQrLoginTimedOut],
@@ -334,14 +335,14 @@ export function useAccountController({
         };
       });
 
-      append(
-        res.data.from_cache
-          ? t(localeSetting, "ui.ctrl.sync_profile_failed_rollback")
-          : t(localeSetting, "ui.ctrl.sync_profile_ok"),
-      );
+      if (res.data.from_cache) {
+        append(t(localeSetting, "ui.ctrl.sync_profile_failed_rollback"), "warn");
+      } else {
+        append(t(localeSetting, "ui.ctrl.sync_profile_ok"), "info");
+      }
       return res.data;
     } catch {
-      append(t(localeSetting, "ui.ctrl.sync_profile_failed_keep"));
+      append(t(localeSetting, "ui.ctrl.sync_profile_failed_keep"), "warn");
       return null;
     }
   }, [
@@ -395,12 +396,12 @@ export function useAccountController({
       }
       if (res.code === 0 && res.data?.content) {
         if (!res.data.image_src) {
-          append(t(localeSetting, "ui.ctrl.qr_render_failed"));
+          append(t(localeSetting, "ui.ctrl.qr_render_failed"), "error");
           return;
         }
         setQrcode(res.data.image_src);
         setQrcodeKey(res.data.qrcode_key || "");
-        append(t(localeSetting, "ui.ctrl.qr_ready"));
+        append(t(localeSetting, "ui.ctrl.qr_ready"), "info");
         return;
       }
 
@@ -408,12 +409,14 @@ export function useAccountController({
         tf(localeSetting, "ui.ctrl.qr_fetch_failed", {
           msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.api_error"), localeSetting),
         }),
+        "error",
       );
     } catch (error) {
       append(
         tf(localeSetting, "ui.ctrl.qr_fetch_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
     } finally {
       qrcodeRefreshBusyRef.current = false;
@@ -456,6 +459,7 @@ export function useAccountController({
           tf(localeSetting, "ui.ctrl.login_success", {
             name: res.data.uname || t(localeSetting, "ui.ctrl.user_fallback"),
           }),
+          "success",
         );
         await refreshSession();
         await loadAccounts();
@@ -471,7 +475,7 @@ export function useAccountController({
 
       if (code === 86038) {
         if (!silent || statusChanged) {
-          append(t(localeSetting, "ui.ctrl.qr_expired_refreshing"));
+          append(t(localeSetting, "ui.ctrl.qr_expired_refreshing"), "warn");
         }
         await loadQrcode({ preserveDeadline: true });
         return;
@@ -483,6 +487,7 @@ export function useAccountController({
             msg: resolveBackendMessage(res.msg || t(localeSetting, "ui.ctrl.login_pending"), localeSetting),
             code,
           }),
+          "info",
         );
       }
     } finally {
@@ -523,7 +528,7 @@ export function useAccountController({
         if (res.code === 0 && res.data) {
           await applyUserSession(res.data, { forceAll: true, clearDanmu: true });
           setShowFaceModal(false);
-          append(tf(localeSetting, "ui.ctrl.switched_account", { name: res.data.uname }));
+          append(tf(localeSetting, "ui.ctrl.switched_account", { name: res.data.uname }), "success");
           await refreshSession();
           await loadAccounts();
           await syncLiveRoomProfile(true);
@@ -533,6 +538,7 @@ export function useAccountController({
           tf(localeSetting, "ui.ctrl.switch_failed", {
             msg: resolveBackendMessage(String(error), localeSetting),
           }),
+          "error",
         );
       }
     },
@@ -567,7 +573,7 @@ export function useAccountController({
       }
       const res = await studioApi.logout(uid);
       if (res.code === 0) {
-        append(t(localeSetting, "ui.ctrl.logged_out"));
+        append(t(localeSetting, "ui.ctrl.logged_out"), "success");
         await loadAccounts();
         await loadSavedUser();
         await refreshSession();
@@ -623,7 +629,7 @@ export function useAccountController({
               return;
             }
             await applyUserSession(res.data);
-            append(t(localeSetting, "ui.ctrl.user_refreshed"));
+            append(t(localeSetting, "ui.ctrl.user_refreshed"), "success");
             await loadAccounts();
             await studioApi.syncLiveRoomProfile().catch(() => undefined);
           }
@@ -632,6 +638,7 @@ export function useAccountController({
             tf(localeSetting, "ui.ctrl.user_refresh_failed", {
               msg: resolveBackendMessage(String(error), localeSetting),
             }),
+            "error",
           );
           await loadAccounts();
         }

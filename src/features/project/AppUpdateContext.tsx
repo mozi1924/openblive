@@ -2,7 +2,6 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useAppShell } from "../../contexts/AppShellContext";
 import { useConfirmDialog } from "../../contexts/ConfirmDialogContext";
 import { useLocale } from "../../contexts/I18nContext";
-import { useTopNotice } from "../../contexts/TopNoticeContext";
 import { useAppUpdateController } from "../../hooks/studio/useAppUpdateController";
 
 type AppUpdateContextValue = ReturnType<typeof useAppUpdateController>;
@@ -27,13 +26,11 @@ const AppUpdateContext = createContext<AppUpdateContextValue>(defaultUpdateValue
 export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const localeSetting = useLocale();
   const { appendLog, revealMainWindowForAction, setActiveTab } = useAppShell();
-  const { pushTopNotice } = useTopNotice();
   const { requestConfirm, requestAlert } = useConfirmDialog();
 
   const controller = useAppUpdateController({
     localeSetting,
     append: appendLog,
-    notifyActionResult: pushTopNotice,
     requestConfirm,
     requestAlert,
     revealMainWindowForAction,

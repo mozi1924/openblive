@@ -5,12 +5,13 @@ import type { ConfirmRequestPayload } from "../../types/confirm";
 import type { ActiveTab, DanmuMsg, StreamInfo, User } from "../../types/studio";
 import { createLiveEmoticonIndex, createSelfDanmuMessage } from "../../utils/danmu";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 import { clearLiveStreamInfoCache, saveLiveStreamInfoCache } from "../../utils/liveStreamCache";
 import type { RecentArea, StartLiveSource } from "./controllerHelpers";
 
 type UseLiveBroadcastActionsParams = {
   localeSetting: LocaleSetting;
-  append: (line: string) => void;
+  append: AppLogFn;
   activeUidRef: MutableRefObject<string | null>;
   requestConfirm: (payload: ConfirmRequestPayload) => Promise<boolean>;
   requestAlert: (payload: ConfirmRequestPayload) => Promise<void>;
@@ -106,7 +107,7 @@ export function useLiveBroadcastActions({
     }
     if (hasUnsavedChanges) {
       const warning = tf(localeSetting, "ui.ctrl.unsaved_warning", { items: unsavedItems.join("、") });
-      append(warning);
+      append(warning, "warn", { notify: false });
       setActiveTab("stream");
       if (source === "tray") {
         await revealMainWindowForAction();
@@ -132,18 +133,18 @@ export function useLiveBroadcastActions({
         setRtmp(streamInfo);
         saveLiveStreamInfoCache(activeUidRef.current, streamInfo);
         setRecentAreas(flow?.recent_areas || []);
-        append(t(localeSetting, "ui.ctrl.start_live_ok"));
+        append(t(localeSetting, "ui.ctrl.start_live_ok"), "success");
         const danmuStarted = Boolean(flow?.danmu_monitor_started);
         const danmuMsg = resolveBackendMessage(flow?.danmu_monitor_msg || "", localeSetting);
         if (danmuStarted) {
           setDanmuListening(true);
-          append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+          append(t(localeSetting, "ui.ctrl.danmu_monitor_started"), "info");
         } else {
           if (flow?.danmu_monitor_msg === "i18n.live.danmu_monitor_already_running") {
             setDanmuListening(true);
-            append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+            append(t(localeSetting, "ui.ctrl.danmu_monitor_started"), "info");
           } else if (danmuMsg) {
-            append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: danmuMsg }));
+            append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: danmuMsg }), "warn");
           }
         }
         await refreshSession();
@@ -161,17 +162,22 @@ export function useLiveBroadcastActions({
         setFaceQr(qrPayload.imageSrc);
         setShowFaceModal(true);
         if (!qrPayload.content) {
-          append(t(localeSetting, "ui.ctrl.face_qr_missing"));
+          append(t(localeSetting, "ui.ctrl.face_qr_missing"), "error");
           return;
         }
         if (!qrPayload.imageSrc) {
-          append(t(localeSetting, "ui.ctrl.face_qr_render_failed"));
+          append(t(localeSetting, "ui.ctrl.face_qr_render_failed"), "error");
         }
-        append(t(localeSetting, "ui.ctrl.face_required"));
+        append(t(localeSetting, "ui.ctrl.face_required"), "warn", { notify: false });
         return;
       }
 
-      append(tf(localeSetting, "ui.ctrl.start_live_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+      append(
+        tf(localeSetting, "ui.ctrl.start_live_failed", {
+          msg: resolveBackendMessage(res.msg, localeSetting),
+        }),
+        "error",
+      );
       await refreshSession();
       await loadLinkageStatus();
     } catch (error) {
@@ -179,6 +185,7 @@ export function useLiveBroadcastActions({
         tf(localeSetting, "ui.ctrl.start_live_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
       setRtmp(null);
       await refreshSession();
@@ -230,13 +237,20 @@ export function useLiveBroadcastActions({
         return;
       }
       const sessionConsistent = res.data?.session_consistent ?? true;
-      append(
-        res.code === 0
-          ? sessionConsistent
-            ? t(localeSetting, "ui.ctrl.stop_live_ok")
-            : t(localeSetting, "ui.ctrl.stop_live_session_mismatch")
-          : tf(localeSetting, "ui.ctrl.stop_live_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }),
-      );
+      if (res.code === 0) {
+        if (sessionConsistent) {
+          append(t(localeSetting, "ui.ctrl.stop_live_ok"), "success");
+        } else {
+          append(t(localeSetting, "ui.ctrl.stop_live_session_mismatch"), "warn");
+        }
+      } else {
+        append(
+          tf(localeSetting, "ui.ctrl.stop_live_failed", {
+            msg: resolveBackendMessage(res.msg, localeSetting),
+          }),
+          "error",
+        );
+      }
       if (res.code === 0 && sessionConsistent) {
         setRtmp(null);
       }
@@ -254,6 +268,7 @@ export function useLiveBroadcastActions({
         tf(localeSetting, "ui.ctrl.stop_live_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
       setRtmp(null);
       await refreshSession();
@@ -279,16 +294,21 @@ export function useLiveBroadcastActions({
     const res = await studioApi.startDanmuMonitor();
     if (res.code === 0) {
       setDanmuListening(true);
-      append(t(localeSetting, "ui.ctrl.danmu_monitor_started"));
+      append(t(localeSetting, "ui.ctrl.danmu_monitor_started"), "success");
     } else {
-      append(tf(localeSetting, "ui.ctrl.danmu_monitor_failed", { msg: resolveBackendMessage(res.msg, localeSetting) }));
+      append(
+        tf(localeSetting, "ui.ctrl.danmu_monitor_failed", {
+          msg: resolveBackendMessage(res.msg, localeSetting),
+        }),
+        "error",
+      );
     }
   }, [append, localeSetting, setDanmuListening]);
 
   const stopDanmu = useCallback(async () => {
     await studioApi.stopDanmuMonitor();
     setDanmuListening(false);
-    append(t(localeSetting, "ui.ctrl.danmu_monitor_stopped"));
+    append(t(localeSetting, "ui.ctrl.danmu_monitor_stopped"), "info");
   }, [append, localeSetting, setDanmuListening]);
 
   const sendDanmu = useCallback(async () => {
@@ -313,7 +333,7 @@ export function useLiveBroadcastActions({
 
     setDanmuText("");
     setDanmus((prev) => [optimisticMsg, ...prev]);
-    append(tf(localeSetting, "ui.ctrl.danmu_send", { text }));
+    append(tf(localeSetting, "ui.ctrl.danmu_send", { text }), "info");
 
     try {
       const res = await studioApi.sendDanmu(text);
@@ -323,7 +343,7 @@ export function useLiveBroadcastActions({
         );
       } else {
         const errorMsg = resolveBackendMessage(res.msg, localeSetting);
-        append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }));
+        append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }), "error");
         setDanmus((prev) =>
           prev.map((msg) =>
             msg.id === optimisticMsg.id
@@ -340,7 +360,7 @@ export function useLiveBroadcastActions({
       }
     } catch (error) {
       const errorMsg = resolveBackendMessage(String(error), localeSetting);
-      append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }));
+      append(tf(localeSetting, "ui.ctrl.send_failed", { msg: errorMsg }), "error");
       setDanmus((prev) =>
         prev.map((msg) =>
           msg.id === optimisticMsg.id

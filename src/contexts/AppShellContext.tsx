@@ -9,8 +9,16 @@ import {
   type SetStateAction,
 } from "react";
 import { useI18n } from "./I18nContext";
+import { useTopNotice } from "./TopNoticeContext";
 import { studioApi } from "../services/studioApi";
 import type { ActiveTab } from "../types/studio";
+import {
+  formatAppLogPayload,
+  resolveNoticeToneForLogLevel,
+  type AppLogFn,
+  type AppLogLevel,
+  type AppLogOptions,
+} from "../utils/appLog";
 
 type AppShellApi = {
   activeTab: ActiveTab;
@@ -19,7 +27,7 @@ type AppShellApi = {
   setShowLogs: Dispatch<SetStateAction<boolean>>;
   toggleLogs: () => void;
   closeLogs: () => void;
-  appendLog: (line: string) => void;
+  appendLog: AppLogFn;
   revealMainWindowForAction: () => Promise<void>;
 };
 
@@ -30,10 +38,10 @@ const defaultShellApi: AppShellApi = {
   setShowLogs: () => undefined,
   toggleLogs: () => undefined,
   closeLogs: () => undefined,
-  appendLog: (line: string) => {
-    const message = line.trim();
-    if (message) {
-      void studioApi.pushAppLog(message).catch(() => undefined);
+  appendLog: (line: string, level: AppLogLevel = "info") => {
+    const formatted = formatAppLogPayload(line, level);
+    if (formatted) {
+      void studioApi.pushAppLog(formatted).catch(() => undefined);
     }
   },
   revealMainWindowForAction: async () => {
@@ -45,19 +53,28 @@ const AppShellContext = createContext<AppShellApi>(defaultShellApi);
 
 export function AppShellProvider({ children }: { children: ReactNode }) {
   const { tf, resolveBackendMessage } = useI18n();
+  const { pushTopNotice } = useTopNotice();
   const [activeTab, setActiveTab] = useState<ActiveTab>("account");
   const [showLogs, setShowLogs] = useState(false);
 
   const toggleLogs = useCallback(() => setShowLogs((prev) => !prev), []);
   const closeLogs = useCallback(() => setShowLogs(false), []);
 
-  const appendLog = useCallback((line: string) => {
-    const message = line.trim();
-    if (!message) {
-      return;
-    }
-    void studioApi.pushAppLog(message).catch(() => undefined);
-  }, []);
+  const appendLog = useCallback<AppLogFn>(
+    (line: string, level: AppLogLevel = "info", options?: AppLogOptions) => {
+      const message = line.trim();
+      if (!message) {
+        return;
+      }
+      const formatted = formatAppLogPayload(message, level);
+      void studioApi.pushAppLog(formatted).catch(() => undefined);
+      const tone = resolveNoticeToneForLogLevel(level);
+      if (tone && options?.notify !== false) {
+        pushTopNotice({ text: message, tone });
+      }
+    },
+    [pushTopNotice],
+  );
 
   const revealMainWindowForAction = useCallback(async () => {
     await studioApi.revealMainWindow().catch((error) => {
@@ -65,6 +82,7 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
         tf("ui.ctrl.reveal_failed", {
           msg: resolveBackendMessage(String(error)),
         }),
+        "error",
       );
     });
   }, [appendLog, resolveBackendMessage, tf]);

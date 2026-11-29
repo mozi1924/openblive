@@ -2,6 +2,7 @@ import { act, cleanup, render, renderHook, waitFor } from "@testing-library/reac
 import { useEffect, type FormEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DanmuLiveExtrasProvider } from "../features/danmu/DanmuLiveExtrasContext";
+import { TopNoticeProvider } from "../contexts/TopNoticeContext";
 import { useStudioController } from "./useStudioController";
 import { defaultProfileState } from "./studio/controllerHelpers";
 import type { LiveRoomProfile, Resp, User } from "../types/studio";
@@ -991,5 +992,73 @@ describe("useStudioController multi-account regressions", () => {
     expect(result.current.state.coverRenderSrc).toBe(persistedAsset);
     expect(result.current.state.pendingCoverUpload).toBeNull();
     expect(result.current.state.dirtyStatus.cover).toBe(false);
+  });
+
+  it("logs [ERROR] and shows an error top notice when startLive fails", async () => {
+    const user = makeUser("1", "A", "A-old");
+    const syncedProfileState = defaultProfileState();
+    syncedProfileState.title.submitted = user.last_title;
+    syncedProfileState.title.effective = user.last_title;
+    syncedProfileState.title.transport = "synced";
+    syncedProfileState.area.submitted_parent = user.last_area_name[0];
+    syncedProfileState.area.submitted_child = user.last_area_name[1];
+    syncedProfileState.area.effective_parent = user.last_area_name[0];
+    syncedProfileState.area.effective_child = user.last_area_name[1];
+    syncedProfileState.area.transport = "synced";
+    syncedProfileState.tags.submitted = [...(user.last_tags || [])];
+    syncedProfileState.tags.effective = [...(user.last_tags || [])];
+    syncedProfileState.tags.transport = "synced";
+    syncedProfileState.cover.submitted = user.last_cover || "";
+    syncedProfileState.cover.effective = user.last_cover || "";
+    syncedProfileState.cover.transport = "synced";
+    user.live_profile_state = syncedProfileState;
+
+    mockStudioApi.loadSavedConfig.mockResolvedValue(ok(user));
+    mockStudioApi.getAccountList.mockResolvedValue(ok({ list: [user], current_uid: "1" }));
+    mockStudioApi.syncLiveRoomProfile.mockResolvedValue(
+      ok({
+        title: user.last_title,
+        parent: user.last_area_name[0],
+        child: user.last_area_name[1],
+        tags: user.last_tags || [],
+        cover: user.last_cover || "",
+        from_cache: false,
+        profile_state: syncedProfileState,
+      }),
+    );
+    mockStudioApi.startLiveFlow.mockResolvedValue({
+      code: 60004,
+      msg: "需要500粉丝以上才能在该IP下开播",
+      data: null,
+    });
+
+    let capturedStartLive: ((source?: "manual" | "tray" | "face_retry") => Promise<void>) | null = null;
+    function Harness() {
+      const controller = useStudioController();
+      capturedStartLive = controller.actions.startLive;
+      return null;
+    }
+
+    const { container } = render(
+      <TopNoticeProvider>
+        <Harness />
+      </TopNoticeProvider>,
+    );
+
+    await waitFor(() => expect(capturedStartLive).not.toBeNull());
+    await waitFor(() => expect(mockStudioApi.loadSavedConfig).toHaveBeenCalled());
+    await act(async () => {
+      await flush();
+    });
+
+    await act(async () => {
+      await capturedStartLive?.("face_retry");
+    });
+
+    expect(mockStudioApi.pushAppLog).toHaveBeenCalledWith(
+      expect.stringContaining("[ERROR] 开播失败: 需要500粉丝以上才能在该IP下开播"),
+    );
+    const errorNotice = container.querySelector("[data-notice-tone='error']");
+    expect(errorNotice?.textContent).toContain("开播失败: 需要500粉丝以上才能在该IP下开播");
   });
 });

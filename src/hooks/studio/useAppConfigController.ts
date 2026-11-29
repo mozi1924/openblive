@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { studioApi } from "../../services/studioApi";
 import type { AppConfig, LinkageStatus } from "../../types/studio";
 import { resolveBackendMessage, t, tf, type LocaleSetting } from "../../utils/i18n";
+import type { AppLogFn } from "../../utils/appLog";
 
 const MANUAL_SAVE_APP_CONFIG_KEYS = [
   "min_to_tray",
@@ -67,7 +68,7 @@ const buildAppConfigSnapshot = (config: AppConfig): AppConfigSnapshot =>
   }, {} as AppConfigSnapshot);
 
 type UseAppConfigControllerParams = {
-  append: (line: string) => void;
+  append: AppLogFn;
   syncTrayMenu: () => Promise<void>;
 };
 
@@ -117,19 +118,21 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
       const userAgent = res.data?.user_agent?.trim() || "";
       if (res.code === 0 && userAgent) {
         updateAppConfig("http_user_agent", userAgent);
-        append(t(localeSetting, "ui.settings.advanced.http_user_agent.generated"));
+        append(t(localeSetting, "ui.settings.advanced.http_user_agent.generated"), "success");
         return;
       }
       append(
         tf(localeSetting, "ui.settings.advanced.http_user_agent.generate_failed", {
           msg: resolveBackendMessage(res.msg || "empty user-agent", localeSetting),
         }),
+        "error",
       );
     } catch (error) {
       append(
         tf(localeSetting, "ui.settings.advanced.http_user_agent.generate_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
     }
   }, [append, localeSetting, updateAppConfig]);
@@ -153,6 +156,7 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
             String(error),
             prevLocale,
           )}`,
+          "error",
         );
       } finally {
         setSavingLocale(false);
@@ -169,6 +173,7 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
         tf(localeSetting, "ui.settings.overlay.action_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
     });
   }, [append, localeSetting]);
@@ -181,6 +186,7 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
         tf(localeSetting, "ui.settings.overlay.action_failed", {
           msg: resolveBackendMessage(String(error), localeSetting),
         }),
+        "error",
       );
     });
   }, [append, localeSetting]);
@@ -196,7 +202,7 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
         return acc;
       }, {});
       await studioApi.setAppConfigs(values);
-      append(t(localeSetting, "ui.settings.save.done"));
+      append(t(localeSetting, "ui.settings.save.done"), "success");
       await loadAppConfig();
       await loadLinkageStatus();
       await syncTrayMenu();
@@ -206,6 +212,7 @@ export function useAppConfigController({ append, syncTrayMenu }: UseAppConfigCon
           String(error),
           localeSetting,
         )}`,
+        "error",
       );
     } finally {
       setSavingConfig(false);
